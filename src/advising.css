@@ -1,0 +1,3 @@
+@layer app {
+  .advising-page .workspace { max-width: 720px; }
+}

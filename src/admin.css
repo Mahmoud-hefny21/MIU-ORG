@@ -1,0 +1,25 @@
+@layer app {
+  .admin-workspace { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 24px; padding-top: 24px; }
+  .admin-navigation { align-self: start; display: grid; gap: 4px; padding: 9px; border-radius: 15px; border: 1px solid var(--line); background: var(--card); }
+  .admin-navigation a { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 9px; color: var(--muted); text-decoration: none; font-weight: 700; font-size: .87rem; }
+  .admin-navigation [aria-current] { background: var(--button); color: var(--button-text); }
+  .admin-content { display: grid; align-content: start; min-width: 0; gap: 14px; }
+  .admin-content h1 { font-size: clamp(1.5rem, 4vw, 2.45rem); }
+  .admin-content .section { margin: 8px 0; }
+  .dashboard-day { width: min(100%, 230px); }
+  .dashboard-stats, .dashboard-services { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); margin: 0; }
+  .dashboard-stats .panel { display: flex; flex-direction: column-reverse; padding: 12px; }
+  .dashboard-stats dt { color: var(--muted); font-size: .78rem; font-weight: 700; }
+  .dashboard-stats dd { margin: 0; font-size: 1.65rem; font-weight: 800; }
+  .dashboard-services { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+  .dashboard-progress { height: 8px; border-radius: 99px; overflow: hidden; background: var(--soft); }
+  .dashboard-progress span { display: block; height: 100%; background: var(--accent); }
+  .admin-account-list { display: grid; gap: 8px; margin-top: 12px; }
+  .admin-account { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; overflow-wrap: anywhere; }
+  .admin-account form { display: grid; align-content: start; gap: 6px; }
+  @media (max-width: 760px) {
+    .admin-workspace { grid-template-columns: 1fr; gap: 14px; }
+    .admin-navigation { display: flex; flex-wrap: wrap; }
+    .admin-account { grid-template-columns: 1fr; }
+  }
+}

@@ -1,0 +1,63 @@
+# MIU Smart Queue
+
+React and Express application for MIU arrival reservations, separate service queues and staff operations.
+
+## Run the demo
+
+Requires Node.js 22.13+ and npm.
+
+    npm install
+    npm run dev
+
+Open http://localhost:5173. Demo usernames include `applicant`, `student`, `outside`, `inside_007`, `inside_oob`, `registrar`, `operator` and `admin`, all with password `miu-demo`. Demo data resets when the server stops. Demo booking uses a fixed morning time on the current Cairo date so the workflow is available after university hours.
+
+To check installation and the offline fallback, run `npm run build` then `npm start` and open http://localhost:3001 with the supplied local environment.
+
+## Use local MySQL
+
+Create a dedicated empty MySQL database and account, copy `.env.example` to `.env` if it is missing, set `APP_MODE=local` and set `MYSQL_URL` (for example `mysql://queue_user:PASSWORD@127.0.0.1:3306/miu_smart_queue`, with URL-encoded credentials). The server initializes its schema on startup. For a remote TLS-enabled Azure Database for MySQL instance, set `MYSQL_SSL_CA` to the path of its trusted CA certificate. Set `APP_ORIGINS` to your exact browser origin and use `COOKIE_SECURE=true` with HTTPS.
+
+Create the first administrator with their MIU Workspace email:
+
+    node --env-file=.env scripts/provision-account.js admin administrator@miuegypt.edu.eg "Queue Administrator"
+
+The administrator signs in with Google and opens **Accounts & roles** to add applicants, advising students and staff. Use **Usher · Room 007** and **Usher · Room OOB** for room-specific access. Local staff accounts previously created with a username and password need an email-based account before they can sign in. Applicants can also be provisioned with a password provided over stdin using `(Read-Host 'New password' -MaskInput) | node --env-file=.env scripts/provision-account.js applicant applicant01 'Applicant Name'` in PowerShell 7. For an advising invitation via the CLI:
+
+    node --env-file=.env scripts/provision-account.js student student@miuegypt.edu.eg "Student Name"
+
+Create a Google Web client for the exact origin and put the Client ID in `GOOGLE_CLIENT_ID`. The API checks the token audience, verified email and MIU Workspace domain, then uses the role assigned to that email. Password sign-in in local mode is reserved for applicants.
+
+Choose **Internal** for a Google Cloud project owned by the MIU Workspace organization. If using an external project for a pilot, choose **External** and add your MIU test accounts in Audience while the app is in Testing. Create a **Web application** client and add `http://localhost` and `http://localhost:5173` (or `http://localhost:3001` when using `npm start`) to **Authorized JavaScript origins**. The app uses a browser callback, so leave redirect URIs empty. Use the deployed HTTPS origin when testing Google sign-in from a phone.
+
+Use **MySQL Server** locally and **Azure Database for MySQL Flexible Server** on Azure. Set `DATABASE_PROVIDER=local` or `DATABASE_PROVIDER=azure`, then fill in the matching `MYSQL_*` or `AZURE_MYSQL_*` fields. For Azure, set `AZURE_MYSQL_SSL_CA` to the trusted CA file. An existing `MYSQL_URL` overrides the individual connection fields.
+
+## Use Azure SQL Database or Microsoft SQL Server
+
+Set `DATABASE_PROVIDER=azure-sql` for Azure SQL or `DATABASE_PROVIDER=sqlserver` for a local SQL Server. Fill in the matching `AZURE_SQL_*` or `SQLSERVER_*` variables, then set `APP_MODE=local`. The SQL login needs access to the selected database and permission to create the initial tables and indexes. Azure SQL connections enforce TLS and validate the server certificate. Use the administrator provisioning command above against the same environment before signing in with Google.
+
+Set `ONESIGNAL_APP_ID`, `ONESIGNAL_API_KEY`, `ONESIGNAL_ALIAS_SECRET` (32+ random characters) and `PUBLIC_URL` for Web Push. Configure the same site origin and the worker scope `/push/` in OneSignal. A signed-in user enables push from the navigation. When an operator calls a ticket, the server sends a generic notification to the bound account. Push is best effort.
+
+## Cloudinary campus photo
+
+Set `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_CAMPUS_PUBLIC_ID` to your public uploaded image. Use the complete public ID including any folder prefix. For public image delivery the cloud name is enough. If `CLOUDINARY_URL` is configured instead, the server extracts its cloud name and sends only the public HTTPS image URL to the browser. The welcome page and administration banner fall back to the bundled campus photo.
+
+Restart the dev command after editing `.env`. Vite reads `PORT` for its API proxy. The default local API port in the supplied configuration is 3001.
+
+## Checks and deployment status
+
+### Vercel deployment
+
+Import the repository as a Vite project. `vercel.json` builds `dist`, routes `/api` to the Node function and serves client routes from `index.html`. Keep `.env` local and configure the deployment's environment in Vercel:
+
+- Set `APP_MODE=local`, `DATABASE_PROVIDER=azure-sql`, `COOKIE_SECURE=true` and the `AZURE_SQL_*` connection fields.
+- Set `GOOGLE_CLIENT_ID` and add the final HTTPS site origin under Google's **Authorized JavaScript origins**. The browser callback does not need a redirect URI.
+- Add the final HTTPS origin to `APP_ORIGINS` and `PUBLIC_URL`. Add Cloudinary or OneSignal variables if using those integrations.
+- Ensure Azure SQL permits the deployed function's outbound IP. Allowlisting your computer only covers local access. Provision the first MIU administrator in the selected database before inviting other users.
+
+Account sessions in database mode are stored in SQL so they work across function instances.
+
+    npm test
+    npm run build
+
+The [implementation plan](docs/implementation-plan.md) records local choices and MIU dependencies. Local MySQL persists the queue and authorizes users from the provisioned account table. Sessions are per-process. The university’s physical numbering and Next integration, applicant directory and advising invitation source require MIU connection details. No Azure resources are provisioned.
+

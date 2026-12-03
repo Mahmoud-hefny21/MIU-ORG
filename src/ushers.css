@@ -1,0 +1,4 @@
+@layer app {
+  .usher-form { max-width: 620px; }
+  .usher-form .pill { max-width: 100%; flex-wrap: wrap; }
+}

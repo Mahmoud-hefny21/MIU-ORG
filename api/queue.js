@@ -1,0 +1,24 @@
+import { createApp } from '../server/index.js';
+
+let application;
+
+export default async function handler(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const path = url.searchParams.get('__queue_path');
+  if (path !== null) {
+    url.searchParams.delete('__queue_path');
+    req.url = '/api/' + path + url.search;
+  }
+  try {
+    application ??= createApp();
+    const app = await application;
+    return app(req, res);
+  } catch (error) {
+    application = undefined;
+    console.error('API initialization failed:', error.code || error.name);
+    res.statusCode = 503;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ error: 'The service is temporarily unavailable.' }));
+  }
+}

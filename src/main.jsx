@@ -1,0 +1,98 @@
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Download, Home, LayoutGrid, LogOut, Moon, Sun, Ticket } from 'lucide-react';
+import '@fontsource-variable/inter';
+import './styles.css';
+import { api } from './api.js';
+import { getPush } from './integrations.js';
+import { ErrorNote } from './components.jsx';
+import SiteFooter from './SiteFooter.jsx';
+import { AccountMenu } from './Profile.jsx';
+import { homeFor, Page, readRoute } from './routes.jsx';
+
+function App() {
+  const [theme, setTheme] = useState(() => localStorage.getItem('miu-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  const [config, setConfig] = useState(null);
+  const [user, setUser] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [pushStatus, setPushStatus] = useState('');
+  const [pushSdk, setPushSdk] = useState(null);
+  const [install, setInstall] = useState(null);
+  const route = readRoute(window.location.pathname);
+  const isCustomer = ['applicant', 'student'].includes(user?.role);
+
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('miu-theme', theme); }, [theme]);
+  useEffect(() => {
+    Promise.all([api('/config'), api('/session')]).then(([settings, session]) => {
+      setConfig(settings); setUser(session.user);
+    }).catch(error => setNotice(error.message)).finally(() => setReady(true));
+    const canInstall = event => { event.preventDefault(); setInstall(event); };
+    const installed = () => setInstall(null);
+    window.addEventListener('beforeinstallprompt', canInstall);
+    window.addEventListener('appinstalled', installed);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', canInstall);
+      window.removeEventListener('appinstalled', installed);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!config?.pushAppId || !isCustomer) return;
+    let active = true;
+    getPush(config.pushAppId).then(sdk => { if (active) setPushSdk(sdk); })
+      .catch(error => { if (active) setNotice(error.message); });
+    return () => { active = false; };
+  }, [config?.pushAppId, isCustomer]);
+
+  async function enablePush() {
+    setNotice('');
+    try {
+      const { alias } = await api('/push');
+      await pushSdk.login(alias);
+      await pushSdk.User.PushSubscription.optIn();
+      setPushStatus(pushSdk.Notifications.permission ? 'Queue notifications enabled.' : 'Allow notifications in your browser settings.');
+    } catch (error) { setNotice(error.message); }
+  }
+
+  async function logout() {
+    setNotice('');
+    try {
+      if (pushSdk) await pushSdk.logout().catch(() => {});
+      await api('/session/logout', 'POST');
+      window.location.replace('/');
+    } catch (error) { setNotice(error.message); }
+  }
+
+  const home = user ? homeFor(user.role) : '/';
+
+  return <>
+    <header className="top"><div className="shell top-inner">
+      <a className="brand" href={home} aria-label="MIU Smart Queue home">
+        <img src={theme === 'dark' ? '/brand/miu-logo-white.png' : '/brand/miu-logo-color.webp'} alt="" />
+      </a>
+      <div className="top-actions">
+        {install && <button className="icon-button" aria-label="Install app" title="Install app" onClick={async () => { await install.prompt(); setInstall(null); }}><Download size={19} /></button>}
+        <button className="icon-button" aria-label={'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>
+        {isCustomer && <AccountMenu user={user} logout={logout} enablePush={pushSdk ? enablePush : null} />}
+        {user && !isCustomer && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>}
+      </div>
+    </div></header>
+    <main className="shell">
+      <ErrorNote message={notice} />
+      {pushStatus && <p role="status">{pushStatus}</p>}
+      {ready && isCustomer && <nav className="customer-nav" aria-label="Smart Queue">
+        <a href="/home" aria-current={route.area === 'home' ? 'page' : undefined}><Home size={19} /> Home</a>
+        <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> My tickets</a>
+        <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+      </nav>}
+      {ready ? <Page route={route} user={user} config={config} theme={theme} /> : <p>Loading Smart Queue…</p>}
+    </main>
+    <SiteFooter theme={theme} home={home} />
+  </>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/app-worker.js').catch(console.error));
+}

@@ -1,0 +1,169 @@
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import QRCode from 'qrcode';
+import { fileURLToPath } from 'node:url';
+import { createStore, databaseSettings } from './store.js';
+import { createAuth, publicUser } from './auth.js';
+import { mountAdmin } from './admin.js';
+import { createPush } from './push.js';
+import { campusImageUrl } from './media.js';
+import { availability, bookingDays, cairoNow, callNext, checkIn, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
+
+export async function createApp(env = process.env) {
+  const mode = env.APP_MODE || 'demo';
+  const store = await createStore(mode, mode === 'local' ? databaseSettings(env) : undefined);
+  const queueClock = () => {
+    const current = cairoNow();
+    return mode === 'demo' ? { ...current, minute: 8 * 60 } : current;
+  };
+  const auth = createAuth({ pool: store.pool, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
+  const push = createPush(mode === 'demo' ? {} : {
+    appId: env.ONESIGNAL_APP_ID, apiKey: env.ONESIGNAL_API_KEY, secret: env.ONESIGNAL_ALIAS_SECRET, url: env.PUBLIC_URL,
+  });
+  const campusImage = campusImageUrl(env);
+  const app = express();
+  const api = express.Router();
+  const usherRooms = { inside_007: 'Room 007', inside_oob: 'Room OOB' };
+  const handoffRoles = ['inside', ...Object.keys(usherRooms), 'registrar', 'admin'];
+  const canSeeRoom = (role, room) => !usherRooms[role] || usherRooms[role] === room;
+  const origins = (env.APP_ORIGINS || ('http://localhost:5173,http://localhost:' + (env.PORT || 3001))).split(',').map(value => value.trim());
+  if (env.VERCEL_URL) origins.push('https://' + env.VERCEL_URL);
+  if (env.VERCEL_PROJECT_PRODUCTION_URL) origins.push('https://' + env.VERCEL_PROJECT_PRODUCTION_URL);
+  app.disable('x-powered-by');
+  if (env.VERCEL === '1') app.set('trust proxy', 1);
+  app.use((req, res, next) => {
+    const referrerPolicy = req.hostname === 'localhost' ? 'no-referrer-when-downgrade' : 'strict-origin-when-cross-origin';
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': referrerPolicy, 'X-Frame-Options': 'DENY' });
+    next();
+  });
+  app.use('/api', api);
+  api.use(express.json({ limit: '16kb' }));
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD'].includes(req.method)) {
+      requireCondition(origins.includes(req.get('origin')) && req.is('application/json'), 'Invalid request origin or content type.', 403);
+      requireCondition(req.body && typeof req.body === 'object' && !Array.isArray(req.body), 'Provide a JSON object.');
+    }
+    next();
+  });
+  const signInLimit = rateLimit({ windowMs: 15 * 60_000, limit: 30, message: { error: 'Too many sign-in attempts. Try again later.' } });
+  api.get('/config', (req, res) => res.json({ mode, googleClientId: mode === 'local' ? env.GOOGLE_CLIENT_ID || null : null, pushAppId: push.config, campusImage }));
+  api.get('/session', async (req, res) => {
+    const user = await auth.read(req);
+    res.json({ user: user ? publicUser(user) : null });
+  });
+  api.post('/session/password', signInLimit, async (req, res) => {
+    res.json({ user: await auth.session(req, res, await auth.password(req.body.username, req.body.password)) });
+  });
+  api.post('/session/google', signInLimit, async (req, res) => {
+    res.json({ user: await auth.session(req, res, await auth.google(req.body.credential)) });
+  });
+  api.post('/session/logout', async (req, res) => {
+    await auth.logout(req, res);
+    res.json({ ok: true });
+  });
+
+  api.use(async (req, res, next) => {
+    req.user = await auth.read(req);
+    requireCondition(req.user, 'Sign in to continue.', 401);
+    next();
+  });
+  const requireRole = (...roles) => (req, res, next) => {
+    requireCondition(roles.includes(req.user.role), 'You do not have access to this action.', 403);
+    next();
+  };
+  mountAdmin(api, { auth, store, queueClock, requireRole });
+  const serviceKey = req => {
+    const key = req.params.service;
+    requireCondition(Object.hasOwn(services, key), 'Unknown service.', 404);
+    return key;
+  };
+  const serializeTicket = (state, ticket) => {
+    const { token, id, service, label, day, start, end, room, status } = ticket;
+    return { token, id, service, label, day, start, end, room, status, ...queueStatus(state, service, day, ticket) };
+  };
+  api.get('/services', (req, res) => res.json(Object.entries(services)
+    .filter(([, service]) => service.role === req.user.role).map(([id, service]) => ({ id, ...service }))));
+  api.get('/services/:service', async (req, res) => {
+    const key = serviceKey(req);
+    requireCondition(services[key].role === req.user.role, 'Service unavailable for this account.', 403);
+    const now = queueClock();
+    const state = await store.read();
+    res.json({ day: now.day, settings: state.settings[key], slots: availability(state, key, now),
+      bookingDays: bookingDays(now).map(day => ({ day: day.day, slots: availability(state, key, day) })),
+      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day) });
+  });
+  api.post('/services/:service/reservations', async (req, res) => {
+    const ticket = await store.change(state => reserve(state, req.user, serviceKey(req), req.body, queueClock()));
+    res.status(201).json({ id: ticket.id });
+  });
+  api.get('/tickets', async (req, res) => {
+    const state = await store.read();
+    res.json(state.tickets.filter(item => item.accountId === req.user.id).reverse().map(ticket => serializeTicket(state, ticket)));
+  });
+  api.get('/tickets/:id/qr', async (req, res) => {
+    const state = await store.read();
+    const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
+    requireCondition(ticket, 'Ticket not found.', 404);
+    res.type('png').send(await QRCode.toBuffer(ticket.token, { scale: 8, margin: 4, errorCorrectionLevel: 'M' }));
+  });
+  api.get('/push', (req, res) => res.json({ alias: push.alias(req.user.id) }));
+  api.post('/operations/check-in', requireRole('outside', 'admin'), async (req, res) => {
+    const { code, note = '' } = req.body;
+    requireCondition(typeof code === 'string' && typeof note === 'string' && note.length <= 300, 'Enter a valid ticket code and note.');
+    const ticket = await store.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock()));
+    res.json({ label: ticket.label, name: ticket.name, room: ticket.room });
+  });
+  api.get('/operations', requireRole('outside', 'operator', ...handoffRoles), async (req, res) => {
+    const state = await store.read();
+    const { day } = queueClock();
+    const tickets = state.tickets.filter(ticket => ticket.day === day);
+    const handoffs = handoffRoles.includes(req.user.role)
+      ? tickets.filter(ticket => ticket.handoff && canSeeRoom(req.user.role, ticket.room)).map(({ id, label, name, room, education, note, handoff }) =>
+        ({ id, label, name, room, education, note, handoff })) : [];
+    const queues = ['operator', 'admin'].includes(req.user.role) ? Object.keys(services).map(key => {
+      const items = tickets.filter(ticket => ticket.service === key);
+      return { key, name: services[key].name, settings: state.settings[key], ...queueStatus(state, key, day),
+        currentId: items.find(ticket => ticket.status === 'called')?.id || null,
+        booked: items.length, completed: items.filter(ticket => ticket.status === 'completed').length };
+    }) : [];
+    res.json({ day, handoffs, queues });
+  });
+  api.post('/operations/handoff/:id', requireRole('inside', ...Object.keys(usherRooms), 'admin'), async (req, res) => {
+    await store.change(state => {
+      const ticket = state.tickets.find(item => item.id === req.params.id && item.day === cairoNow().day && item.handoff);
+      requireCondition(ticket && canSeeRoom(req.user.role, ticket.room), 'Handoff unavailable.', 404);
+      const progression = { received: 'preparing', preparing: 'ready' };
+      requireCondition(Boolean(progression[ticket.handoff]) && progression[ticket.handoff] === req.body.status, 'Handoff has already changed.', 409);
+      ticket.handoff = req.body.status;
+    });
+    res.json({ ok: true });
+  });
+  api.post('/operations/queues/:service/next', requireRole('operator'), async (req, res) => {
+    const ticket = await store.change(state => callNext(state, serviceKey(req), req.body.currentId, queueClock()));
+    push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
+    res.json({ nowServing: ticket?.label || null });
+  });
+  api.put('/operations/queues/:service/settings', requireRole('admin'), async (req, res) => {
+    res.json(await store.change(state => updateSettings(state, serviceKey(req), req.body, queueClock())));
+  });
+  api.use((req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
+  const clientDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
+  app.use(express.static(clientDirectory));
+  app.get(['/home', '/help', '/profile', '/sign-in{/:panel}', '/services{/:service}{/book}', '/tickets{/:id}', '/staff{/:view}'], (req, res) => {
+    res.sendFile('index.html', { root: clientDirectory });
+  });
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.status || 500;
+    if (status === 500) console.error(error);
+    res.status(status).json({ error: status === 500 ? 'An unexpected error occurred.' : error.message });
+  });
+  return app;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const app = await createApp();
+  const port = Number(process.env.PORT || 3001);
+  app.listen(port, process.env.BIND_HOST || '127.0.0.1', () => console.log('MIU Smart Queue API listening on port ' + port));
+}

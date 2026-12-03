@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "MIU Smart Queue",
+  "short_name": "MIU Queue",
+  "description": "Reserve arrival windows and follow MIU service queues.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#8e1b2c",
+  "background_color": "#fdf6f5",
+  "icons": [
+    {"src": "/brand/miu-pwa-logo-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/brand/miu-pwa-logo-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

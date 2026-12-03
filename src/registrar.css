@@ -1,0 +1,4 @@
+@layer app {
+  .registrar-handoff { border-inline-start: 3px solid var(--accent); }
+  .registrar-handoff .pill { justify-self: start; }
+}
