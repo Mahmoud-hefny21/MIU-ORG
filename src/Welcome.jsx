@@ -32,7 +32,7 @@ export function SignIn({ config, onLogin, theme }) {
         if (!width || width === previousWidth) return;
         previousWidth = width;
         mount.replaceChildren();
-        google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width });
+        google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: String(width) });
       }
       renderButton();
       resizeObserver = new ResizeObserver(renderButton);
@@ -59,7 +59,7 @@ export function SignIn({ config, onLogin, theme }) {
       <p>Use your applicant credentials or your MIU Google account.</p>
     </header>
     <ErrorNote message={error} />
-      <form className="stack" onSubmit={signIn}>
+      <form className="stack login-form" onSubmit={signIn}>
         <label>Username<input name="username" autoComplete="username" maxLength={190} required /></label>
         <div className="login-password-field">
           <label htmlFor="login-password">Password</label>
@@ -68,7 +68,7 @@ export function SignIn({ config, onLogin, theme }) {
             <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
           </div>
         </div>
-        <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+        <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
     {config?.googleClientId && <div className="login-google"><span className="login-divider">OR</span><div className="login-google-button" ref={googleMount} /></div>}
   </section>;
