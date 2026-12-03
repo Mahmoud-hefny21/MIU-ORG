@@ -153,7 +153,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const key = serviceKey(req);
     requireCondition(canCallQueue(req.user.role, key), 'You do not have access to this service queue.', 403);
     const ticket = await store.change(state => callNext(state, key, req.body.currentId, queueClock()));
-    push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
+    await push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
     res.json({ nowServing: ticket?.label || null });
   });
   api.put('/operations/queues/:service/settings', requireRole('admin'), async (req, res) => {

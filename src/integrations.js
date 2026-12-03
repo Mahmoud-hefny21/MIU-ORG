@@ -9,6 +9,7 @@ export function getPush(appId) {
           await sdk.init({
             appId, allowLocalhostAsSecureOrigin: location.hostname === 'localhost',
             serviceWorkerPath: '/push/OneSignalSDKWorker.js', serviceWorkerParam: { scope: '/push/' },
+            promptOptions: { slidedown: { prompts: [{ type: 'push', autoPrompt: false }] } },
           });
           resolve(sdk);
         } catch (error) { reject(error); }

@@ -8,6 +8,7 @@ import { getPush } from './integrations.js';
 import { ErrorNote } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
+import NotificationPrompt, { postponeNotifications, shouldOfferNotifications } from './NotificationPrompt.jsx';
 import { homeFor, Page, readRoute } from './routes.jsx';
 
 function App() {
@@ -18,6 +19,8 @@ function App() {
   const [notice, setNotice] = useState('');
   const [pushStatus, setPushStatus] = useState('');
   const [pushSdk, setPushSdk] = useState(null);
+  const [offerPush, setOfferPush] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [install, setInstall] = useState(null);
   const route = readRoute(window.location.pathname);
   const isCustomer = ['applicant', 'student'].includes(user?.role);
@@ -38,21 +41,40 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!config?.pushAppId || !isCustomer) return;
+    if (!config?.pushAppId || !isCustomer || !window.isSecureContext || !('Notification' in window)) return;
     let active = true;
-    getPush(config.pushAppId).then(sdk => { if (active) setPushSdk(sdk); })
+    getPush(config.pushAppId).then(async sdk => {
+      if (!active || !sdk.Notifications.isPushSupported()) return;
+      setPushSdk(sdk);
+      setOfferPush(shouldOfferNotifications(sdk));
+      if (sdk.User.PushSubscription.optedIn) {
+        const { alias } = await api('/push');
+        if (active) await sdk.login(alias);
+      }
+    })
       .catch(error => { if (active) setNotice(error.message); });
     return () => { active = false; };
   }, [config?.pushAppId, isCustomer]);
 
   async function enablePush() {
+    if (pushBusy) return;
+    setPushBusy(true);
     setNotice('');
     try {
+      if (!pushSdk.Notifications.permission) await pushSdk.Notifications.requestPermission();
+      if (!pushSdk.Notifications.permission) {
+        postponeNotifications();
+        setOfferPush(false);
+        setPushStatus(pushSdk.Notifications.permissionNative === 'denied' ? 'Notifications are blocked in your browser settings.' : 'Notifications are still off.');
+        return;
+      }
       const { alias } = await api('/push');
       await pushSdk.login(alias);
       await pushSdk.User.PushSubscription.optIn();
-      setPushStatus(pushSdk.Notifications.permission ? 'Queue notifications enabled.' : 'Allow notifications in your browser settings.');
+      setOfferPush(false);
+      setPushStatus('Queue notifications enabled.');
     } catch (error) { setNotice(error.message); }
+    finally { setPushBusy(false); }
   }
 
   async function logout() {
@@ -80,6 +102,10 @@ function App() {
     </div></header>
     <main className="shell">
       <ErrorNote message={notice} />
+      {offerPush && <NotificationPrompt busy={pushBusy} onAllow={enablePush} onLater={() => {
+        postponeNotifications();
+        setOfferPush(false);
+      }} />}
       {pushStatus && <p role="status">{pushStatus}</p>}
       {ready && isCustomer && <nav className="customer-nav" aria-label="Smart Queue">
         <a href="/home" aria-current={route.area === 'home' ? 'page' : undefined}><Home size={19} /> Home</a>

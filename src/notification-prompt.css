@@ -1,0 +1,8 @@
+@layer app {
+  .notification-prompt { position: fixed; top: 82px; right: max(12px, calc((100vw - 1280px) / 2)); z-index: 8; width: min(390px, calc(100% - 24px)); display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 12px; padding: 16px; }
+  .notification-prompt h2 { font-size: 1.05rem; margin-bottom: 4px; }
+  .notification-prompt p { color: var(--muted); font-size: .85rem; }
+  .notification-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+  .notification-actions .button { padding: 7px 12px; font-size: .81rem; }
+  @media (max-width: 580px) { .notification-prompt { top: 72px; } }
+}
