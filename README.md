@@ -56,6 +56,15 @@ Import the repository as a Vite project. `vercel.json` builds `dist`, routes `/a
 
 Account sessions in database mode are stored in SQL so they work across function instances.
 
+### Vercel frontend with Azure App Service backend
+
+Use this option if Vercel's dynamic outbound addresses cannot reach Azure SQL. For a test deployment within free quotas, create an Azure App Service Web App on the **Free F1** plan only if the portal offers it. Keep the existing Azure SQL free offer with overage billing disabled. App Service F1 has daily quotas and no production SLA.
+
+1. Connect `main` from this repository to the Web App, using the Node.js stack and `npm start`. Set `BIND_HOST=0.0.0.0`, `APP_MODE=local`, `DATABASE_PROVIDER=azure-sql`, `COOKIE_SECURE=true`, `APP_ORIGINS` and `PUBLIC_URL` to the Vercel site origin. Add the `AZURE_SQL_*` connection values and `GOOGLE_CLIENT_ID` through App Service environment variables.
+2. In the Web App's properties, copy its **Outbound IP addresses**. Add rules for just those addresses on the Azure SQL server. The IP list can change if the plan or hosting configuration changes.
+3. Generate a random `API_PROXY_SECRET` for this deployment and store it as a secret on both hosts. Set `API_UPSTREAM_URL` in Vercel to the Web App's HTTPS origin and redeploy. The browser still uses the Vercel domain for login and API requests.
+4. Verify `/api/config` through the Vercel domain before testing Google Sign-In. The Vercel domain stays in Google’s Authorized JavaScript origins.
+
     npm test
     npm run build
 

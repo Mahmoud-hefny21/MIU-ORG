@@ -1,5 +1,7 @@
 import express from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import QRCode from 'qrcode';
 import { fileURLToPath } from 'node:url';
 import { createStore, databaseSettings } from './store.js';
@@ -34,6 +36,12 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     next();
   });
   app.use('/api', api);
+  const proxyKey = env.API_PROXY_SECRET ? Buffer.from(env.API_PROXY_SECRET) : null;
+  if (proxyKey) api.use((req, res, next) => {
+    const candidate = Buffer.from(req.get('x-queue-proxy-key') || '');
+    requireCondition(candidate.length === proxyKey.length && timingSafeEqual(candidate, proxyKey), 'Access denied.', 403);
+    next();
+  });
   api.use(express.json({ limit: '16kb' }));
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -43,7 +51,12 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     }
     next();
   });
-  const signInLimit = rateLimit({ windowMs: 15 * 60_000, limit: 30, message: { error: 'Too many sign-in attempts. Try again later.' } });
+  const signInLimit = rateLimit({ windowMs: 15 * 60_000, limit: 30, message: { error: 'Too many sign-in attempts. Try again later.' },
+    ...(proxyKey && { keyGenerator: req => {
+      const ip = req.get('x-queue-client-ip');
+      return ipKeyGenerator(isIP(ip) ? ip : req.ip);
+    } }),
+  });
   api.get('/config', (req, res) => res.json({ googleClientId: env.GOOGLE_CLIENT_ID || null, pushAppId: push.config, campusImage }));
   api.get('/session', async (req, res) => {
     const user = await auth.read(req);
