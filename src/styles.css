@@ -95,7 +95,10 @@
   .login-google-button > div { width: 100%; }
   .login-google-button:not([data-ready]) { visibility: hidden; }
   .login-google-button iframe { border-radius: 999px; color-scheme: light; }
-  @media (max-width: 580px) { .login-panel { width: min(100%, 340px); } }
+  @media (max-width: 580px) {
+    main.shell:has(.login-panel) { width: calc(100% - 12px); }
+    .login-panel { width: min(100%, 340px); padding-inline: clamp(8px, calc((100% - 292px) / 2), 24px); }
+  }
   .stack { display: grid; gap: 14px; }
   label { display: grid; gap: 6px; font-weight: 650; }
   input, textarea, select { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); color: var(--ink); }
