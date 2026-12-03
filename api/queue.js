@@ -15,7 +15,8 @@ export default async function handler(req, res) {
     return app(req, res);
   } catch (error) {
     application = undefined;
-    console.error('API initialization failed:', error.code || error.name);
+    const firewallDenied = /client with ip address.+not allowed|firewall rule/i.test(error.message);
+    console.error('API initialization failed:', error.code || error.name, firewallDenied ? 'Azure SQL firewall rejected the function address.' : '');
     res.statusCode = 503;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
