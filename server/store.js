@@ -43,23 +43,9 @@ export function databaseSettings(env) {
 }
 
 export async function createStore(mode, { mysqlUrl, sslCa, sqlServer } = {}) {
-  if (mode === 'demo') {
-    let state = initialState();
-    return {
-      read: async () => structuredClone(state),
-      change: async mutate => {
-        const updated = structuredClone(state);
-        const result = mutate(updated);
-        state = updated;
-        return result;
-      },
-      pool: null,
-    };
-  }
-
-  if (mode !== 'local') throw new Error('Set APP_MODE=local or APP_MODE=demo.');
+  if (mode !== 'local') throw new Error('Set APP_MODE=local.');
   if (sqlServer) return (await import('./sql-server.js')).createSqlServerStore(sqlServer);
-  if (!mysqlUrl) throw new Error('Configure a database connection or set APP_MODE=demo.');
+  if (!mysqlUrl) throw new Error('Configure a database connection.');
   const pool = mysql.createPool(sslCa ? { uri: mysqlUrl, ssl: { ca: await readFile(sslCa, 'utf8'), rejectUnauthorized: true, verifyIdentity: true } } : mysqlUrl);
   try {
     const schema = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');

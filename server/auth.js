@@ -4,7 +4,7 @@ import { requireCondition } from './queue.js';
 
 const google = new OAuth2Client();
 const domain = 'miuegypt.edu.eg';
-export const roles = ['applicant', 'student', 'outside', 'inside', 'inside_007', 'inside_oob', 'registrar', 'operator', 'admin'];
+export const roles = ['applicant', 'student', 'outside', 'inside', 'inside_007', 'inside_oob', 'registrar', 'advising_staff', 'finance_staff', 'operator', 'admin'];
 const universityRoles = roles.filter(role => role !== 'applicant');
 const miuEmail = /^[^@\s]+@miuegypt\.edu\.eg$/i;
 const placeholder = '00'.repeat(16) + ':' + '00'.repeat(64);
@@ -22,11 +22,8 @@ export function publicUser(user) {
 
 const accountDetails = ({ id, username, email, display_name, role }) => ({ id, username, email, name: display_name, role });
 
-export function createAuth({ pool, googleClientId, secure }) {
+export function createAuth({ pool, googleClientId, secure, accounts: fixtureAccounts = [] }) {
   const sessions = new Map();
-  const demoUsers = pool ? [] : roles.map(role => ({
-    id: 'demo-' + role, username: role, role, display_name: 'Demo ' + role, password_hash: hashPassword('miu-demo'),
-  }));
   const cookie = { httpOnly: true, secure, sameSite: 'lax', path: '/' };
   const sessionKey = req => /(?:^|;\s*)miu_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   async function invalidate(id) {
@@ -41,7 +38,7 @@ export function createAuth({ pool, googleClientId, secure }) {
 
   return {
     async accounts() {
-      const rows = pool ? (await pool.query('SELECT * FROM queue_accounts ORDER BY display_name'))[0] : demoUsers;
+      const rows = pool ? (await pool.query('SELECT * FROM queue_accounts ORDER BY display_name'))[0] : fixtureAccounts;
       return rows.map(accountDetails);
     },
     async createAccount(input) {
@@ -58,8 +55,8 @@ export function createAuth({ pool, googleClientId, secure }) {
         if (pool) await pool.execute('INSERT INTO queue_accounts (id, username, email, display_name, password_hash, role) VALUES (?, ?, ?, ?, ?, ?)',
           [user.id, user.username, user.email, user.display_name, user.password_hash, user.role]);
         else {
-          requireCondition(!demoUsers.some(item => (user.username && item.username?.toLowerCase() === user.username.toLowerCase()) || (user.email && item.email === user.email)), 'This account already exists.', 409);
-          demoUsers.push(user);
+          requireCondition(!fixtureAccounts.some(item => (user.username && item.username?.toLowerCase() === user.username.toLowerCase()) || (user.email && item.email === user.email)), 'This account already exists.', 409);
+          fixtureAccounts.push(user);
         }
       } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') requireCondition(false, 'This account already exists.', 409);
@@ -73,7 +70,7 @@ export function createAuth({ pool, googleClientId, secure }) {
         const [result] = await pool.execute("UPDATE queue_accounts SET role = ? WHERE id = ? AND email IS NOT NULL AND role NOT IN ('applicant', 'admin')", [role, id]);
         requireCondition(result.affectedRows, 'Only non-admin university accounts can be changed here.', 409);
       } else {
-        const user = demoUsers.find(item => item.id === id && item.email && item.role !== 'admin');
+        const user = fixtureAccounts.find(item => item.id === id && item.email && item.role !== 'admin');
         requireCondition(user, 'Only non-admin university accounts can be changed here.', 409);
         user.role = role;
       }
@@ -86,7 +83,7 @@ export function createAuth({ pool, googleClientId, secure }) {
         const [result] = await pool.execute('UPDATE queue_accounts SET password_hash = ? WHERE id = ? AND role = ?', [hash, id, 'applicant']);
         requireCondition(result.affectedRows, 'Applicant account not found.', 404);
       } else {
-        const user = demoUsers.find(item => item.id === id && item.role === 'applicant');
+        const user = fixtureAccounts.find(item => item.id === id && item.role === 'applicant');
         requireCondition(user, 'Applicant account not found.', 404);
         user.password_hash = hash;
       }
@@ -97,7 +94,7 @@ export function createAuth({ pool, googleClientId, secure }) {
         typeof password === 'string' && password.length <= 200, 'Invalid credentials.', 401);
       const rows = pool
         ? (await pool.execute('SELECT * FROM queue_accounts WHERE username = ?', [username.trim()]))[0]
-        : demoUsers.filter(user => user.username === username.trim());
+        : fixtureAccounts.filter(user => user.username === username.trim());
       const user = rows[0];
       const [salt, expected] = (user?.password_hash || placeholder).split(':');
       const actual = scryptSync(password, salt, 64);
@@ -157,7 +154,7 @@ export function createAuth({ pool, googleClientId, secure }) {
         sessions.delete(key);
         return null;
       }
-      const user = demoUsers.find(item => item.id === session.id && item.role === session.role);
+      const user = fixtureAccounts.find(item => item.id === session.id && item.role === session.role);
       if (!user) sessions.delete(key);
       return user || null;
     },

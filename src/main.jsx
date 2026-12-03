@@ -74,8 +74,8 @@ function App() {
       <div className="top-actions">
         {install && <button className="icon-button" aria-label="Install app" title="Install app" onClick={async () => { await install.prompt(); setInstall(null); }}><Download size={19} /></button>}
         <button className="icon-button" aria-label={'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>
-        {isCustomer && <AccountMenu user={user} logout={logout} enablePush={pushSdk ? enablePush : null} />}
-        {user && !isCustomer && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>}
+        {(isCustomer || user?.role === 'admin') && <AccountMenu user={user} logout={logout} enablePush={pushSdk ? enablePush : null} />}
+        {user && !isCustomer && user.role !== 'admin' && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>}
       </div>
     </div></header>
     <main className="shell">

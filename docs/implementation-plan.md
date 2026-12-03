@@ -10,7 +10,7 @@
 
 ## Local policy
 
-Demo and local operation use Africa/Cairo, same-day slots, 30-minute windows, a default capacity of eight and a provisional five-minute service duration. Staff call checked-in tickets by queue number. The demo uses the current Cairo date and a fixed morning clock for booking. The browser refreshes queue and ticket state every ten seconds. MySQL stores accounts separately and updates the local queue snapshot under an InnoDB row lock, so concurrent requests recheck capacity and numbering before commit. Local password accounts and advising invitations are provisioned with the CLI. The local snapshot design is intended for evaluation.
+The site uses Africa/Cairo, today and tomorrow booking, 30-minute windows, a default capacity of eight and a provisional five-minute service duration. Staff call checked-in tickets by queue number. The browser refreshes queue and ticket state every ten seconds. MySQL and SQL Server lock the queue state during writes, so concurrent requests recheck capacity and numbering before commit. The administrator provisions applicant credentials and assigns MIU Google accounts to their roles.
 
 ## MIU integration contract to confirm
 

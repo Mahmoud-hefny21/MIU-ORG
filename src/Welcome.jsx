@@ -9,10 +9,9 @@ export function SignIn({ config, onLogin, theme }) {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const googleMount = useRef(null);
-  const demo = config?.mode === 'demo';
 
   useEffect(() => {
-    if (demo || !config?.googleClientId) return;
+    if (!config?.googleClientId) return;
     let active = true;
     loadGoogle().then(google => {
       if (!active) return;
@@ -28,7 +27,7 @@ export function SignIn({ config, onLogin, theme }) {
       google.renderButton(googleMount.current, { theme: 'outline', size: 'large', text: 'signin_with' });
     }).catch(error => { if (active) setError(error.message); });
     return () => { active = false; };
-  }, [demo, config?.googleClientId, onLogin]);
+  }, [config?.googleClientId, onLogin]);
 
 
   async function signIn(event) {
@@ -59,6 +58,6 @@ export function SignIn({ config, onLogin, theme }) {
         </div>
         <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
       </form>
-    {config?.googleClientId && !demo && <div className="login-google"><span>or</span><div ref={googleMount} /></div>}
+    {config?.googleClientId && <div className="login-google"><span>or</span><div ref={googleMount} /></div>}
   </section>;
 }

@@ -2,14 +2,14 @@
 
 React and Express application for MIU arrival reservations, separate service queues and staff operations.
 
-## Run the demo
+## Run locally
 
-Requires Node.js 22.13+ and npm.
+Requires Node.js 22.13+, npm and a configured database. Fill in `.env` before starting.
 
     npm install
     npm run dev
 
-Open http://localhost:5173. Demo usernames include `applicant`, `student`, `outside`, `inside_007`, `inside_oob`, `registrar`, `operator` and `admin`, all with password `miu-demo`. Demo data resets when the server stops. Demo booking uses a fixed morning time on the current Cairo date so the workflow is available after university hours.
+Open http://localhost:5173. Use the provisioning command below to create the first administrator.
 
 To check installation and the offline fallback, run `npm run build` then `npm start` and open http://localhost:3001 with the supplied local environment.
 
@@ -59,5 +59,5 @@ Account sessions in database mode are stored in SQL so they work across function
     npm test
     npm run build
 
-The [implementation plan](docs/implementation-plan.md) records local choices and MIU dependencies. Local MySQL persists the queue and authorizes users from the provisioned account table. Sessions are per-process. The university’s physical numbering and Next integration, applicant directory and advising invitation source require MIU connection details. No Azure resources are provisioned.
+The [implementation plan](docs/implementation-plan.md) records MIU integration dependencies. The selected database persists the queue, provisioned accounts and sessions. MIU’s physical numbering and Next integration, applicant directory and advising invitation source require university connection details.
 

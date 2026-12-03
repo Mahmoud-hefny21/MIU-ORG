@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../server/index.js';
+import { hashPassword, roles } from '../server/auth.js';
 import { availability, cairoNow, initialState, queueStatus, reserve, updateSettings } from '../server/queue.js';
 
 test('Cairo date, operating hours and independent queue positions', () => {
@@ -34,8 +35,13 @@ test('tomorrow can be booked after closing and uses its own capacity and numberi
   assert.throws(() => updateSettings(state, 'finance', { start: '09:00', end: '15:00', capacity: 1 }, clock), /existing reservations/);
 });
 
-test('demo HTTP flow covers authenticated booking, QR, handoff and authorized progression', async () => {
-  const server = (await createApp({ APP_MODE: 'demo' })).listen(0, '127.0.0.1');
+test('HTTP flow covers authenticated booking, QR, handoff and authorized progression', async () => {
+  const state = initialState();
+  const password = 'test-account-password';
+  const hash = hashPassword(password);
+  const accounts = roles.map(role => ({ id: role, username: role, display_name: role, role, password_hash: hash }));
+  const store = { pool: null, read: async () => structuredClone(state), change: async mutate => mutate(state) };
+  const server = (await createApp({}, { store, accounts, clock: () => ({ ...cairoNow(), minute: 480 }) })).listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
   const base = 'http://127.0.0.1:' + server.address().port + '/api';
   const request = (path, method = 'GET', cookie, data, origin = 'http://localhost:5173') => fetch(base + path, {
@@ -44,7 +50,7 @@ test('demo HTTP flow covers authenticated booking, QR, handoff and authorized pr
     body: method !== 'GET' ? JSON.stringify(data || {}) : undefined,
   });
   async function login(role) {
-    const response = await request('/session/password', 'POST', null, { username: role, password: 'miu-demo' });
+    const response = await request('/session/password', 'POST', null, { username: role, password });
     assert.equal(response.status, 200);
     return response.headers.get('set-cookie').split(';')[0];
   }
@@ -59,9 +65,17 @@ test('demo HTTP flow covers authenticated booking, QR, handoff and authorized pr
     const roomOob = await login('inside_oob');
     const registrarStaff = await login('registrar');
     const operator = await login('operator');
+    const advisingStaff = await login('advising_staff');
+    const financeStaff = await login('finance_staff');
     const admin = await login('admin');
     assert.equal((await request('/admin/accounts', 'GET', applicant)).status, 403);
     assert.equal((await request('/admin/overview', 'GET', operator)).status, 403);
+    for (const [cookie, service] of [[registrarStaff, 'registrar'], [advisingStaff, 'advising'], [financeStaff, 'finance']]) {
+      const operations = await (await request('/operations', 'GET', cookie)).json();
+      assert.deepEqual(operations.queues.map(queue => queue.key), [service]);
+      const other = service === 'registrar' ? 'advising' : 'registrar';
+      assert.equal((await request('/operations/queues/' + other + '/next', 'POST', cookie, { currentId: null })).status, 403);
+    }
     const staffEmail = { name: 'Room usher', identifier: 'usher@miuegypt.edu.eg', role: 'inside_oob' };
     assert.equal((await request('/admin/accounts', 'POST', admin, { ...staffEmail, identifier: 'usher@example.com' })).status, 400);
     const created = await request('/admin/accounts', 'POST', admin, staffEmail);

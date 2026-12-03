@@ -36,8 +36,13 @@ export function AccountMenu({ user, logout, enablePush }) {
     <summary aria-label="My account"><Avatar user={user} /><ChevronDown size={14} /></summary>
     <nav className="account-actions" aria-label="My account">
       <div className="account-menu-heading"><Avatar user={user} /><strong>{user.name}</strong></div>
-      <AccountLink href="/profile" label="My Profile" Icon={UserRound} />
-      {customerLinks.map(link => <AccountLink key={link.href} {...link} />)}
+      {user.role === 'admin' ? <>
+        <AccountLink href="/staff/overview" label="Admin Dashboard" Icon={LayoutGrid} />
+        <AccountLink href="/staff/accounts" label="Accounts & roles" Icon={UserRound} />
+      </> : <>
+        <AccountLink href="/profile" label="My Profile" Icon={UserRound} />
+        {customerLinks.map(link => <AccountLink key={link.href} {...link} />)}
+      </>}
       {enablePush && <button onClick={() => { menu.current.open = false; enablePush(); }}><span><Bell size={16} /></span>Enable queue notifications</button>}
       <button onClick={() => { menu.current.open = false; logout(); }}><span><LogOut size={16} /></span>Sign out</button>
     </nav>

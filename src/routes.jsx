@@ -13,7 +13,9 @@ const staffPages = {
   inside: ['handoff'],
   inside_007: ['handoff'],
   inside_oob: ['handoff'],
-  registrar: ['handoff'],
+  registrar: ['queues', 'handoff'],
+  advising_staff: ['queues'],
+  finance_staff: ['queues'],
   operator: ['queues'],
   admin: ['overview', 'accounts', 'queues', 'arrivals', 'handoff'],
 };

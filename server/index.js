@@ -9,15 +9,10 @@ import { createPush } from './push.js';
 import { campusImageUrl } from './media.js';
 import { availability, bookingDays, cairoNow, callNext, checkIn, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
 
-export async function createApp(env = process.env) {
-  const mode = env.APP_MODE || 'demo';
-  const store = await createStore(mode, mode === 'local' ? databaseSettings(env) : undefined);
-  const queueClock = () => {
-    const current = cairoNow();
-    return mode === 'demo' ? { ...current, minute: 8 * 60 } : current;
-  };
-  const auth = createAuth({ pool: store.pool, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
-  const push = createPush(mode === 'demo' ? {} : {
+export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
+  const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
+  const auth = createAuth({ pool: store.pool, accounts, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
+  const push = createPush({
     appId: env.ONESIGNAL_APP_ID, apiKey: env.ONESIGNAL_API_KEY, secret: env.ONESIGNAL_ALIAS_SECRET, url: env.PUBLIC_URL,
   });
   const campusImage = campusImageUrl(env);
@@ -26,6 +21,8 @@ export async function createApp(env = process.env) {
   const usherRooms = { inside_007: 'Room 007', inside_oob: 'Room OOB' };
   const handoffRoles = ['inside', ...Object.keys(usherRooms), 'registrar', 'admin'];
   const canSeeRoom = (role, room) => !usherRooms[role] || usherRooms[role] === room;
+  const staffQueues = { registrar: 'registrar', advising_staff: 'advising', finance_staff: 'finance' };
+  const canCallQueue = (role, service) => role === 'operator' || staffQueues[role] === service;
   const origins = (env.APP_ORIGINS || ('http://localhost:5173,http://localhost:' + (env.PORT || 3001))).split(',').map(value => value.trim());
   if (env.VERCEL_URL) origins.push('https://' + env.VERCEL_URL);
   if (env.VERCEL_PROJECT_PRODUCTION_URL) origins.push('https://' + env.VERCEL_PROJECT_PRODUCTION_URL);
@@ -47,7 +44,7 @@ export async function createApp(env = process.env) {
     next();
   });
   const signInLimit = rateLimit({ windowMs: 15 * 60_000, limit: 30, message: { error: 'Too many sign-in attempts. Try again later.' } });
-  api.get('/config', (req, res) => res.json({ mode, googleClientId: mode === 'local' ? env.GOOGLE_CLIENT_ID || null : null, pushAppId: push.config, campusImage }));
+  api.get('/config', (req, res) => res.json({ googleClientId: env.GOOGLE_CLIENT_ID || null, pushAppId: push.config, campusImage }));
   api.get('/session', async (req, res) => {
     const user = await auth.read(req);
     res.json({ user: user ? publicUser(user) : null });
@@ -114,24 +111,24 @@ export async function createApp(env = process.env) {
     const ticket = await store.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock()));
     res.json({ label: ticket.label, name: ticket.name, room: ticket.room });
   });
-  api.get('/operations', requireRole('outside', 'operator', ...handoffRoles), async (req, res) => {
+  api.get('/operations', requireRole('outside', 'operator', ...handoffRoles, ...Object.keys(staffQueues)), async (req, res) => {
     const state = await store.read();
     const { day } = queueClock();
     const tickets = state.tickets.filter(ticket => ticket.day === day);
     const handoffs = handoffRoles.includes(req.user.role)
       ? tickets.filter(ticket => ticket.handoff && canSeeRoom(req.user.role, ticket.room)).map(({ id, label, name, room, education, note, handoff }) =>
         ({ id, label, name, room, education, note, handoff })) : [];
-    const queues = ['operator', 'admin'].includes(req.user.role) ? Object.keys(services).map(key => {
+    const queues = Object.keys(services).filter(key => req.user.role === 'admin' || canCallQueue(req.user.role, key)).map(key => {
       const items = tickets.filter(ticket => ticket.service === key);
       return { key, name: services[key].name, settings: state.settings[key], ...queueStatus(state, key, day),
         currentId: items.find(ticket => ticket.status === 'called')?.id || null,
         booked: items.length, completed: items.filter(ticket => ticket.status === 'completed').length };
-    }) : [];
+    });
     res.json({ day, handoffs, queues });
   });
   api.post('/operations/handoff/:id', requireRole('inside', ...Object.keys(usherRooms), 'admin'), async (req, res) => {
     await store.change(state => {
-      const ticket = state.tickets.find(item => item.id === req.params.id && item.day === cairoNow().day && item.handoff);
+      const ticket = state.tickets.find(item => item.id === req.params.id && item.day === queueClock().day && item.handoff);
       requireCondition(ticket && canSeeRoom(req.user.role, ticket.room), 'Handoff unavailable.', 404);
       const progression = { received: 'preparing', preparing: 'ready' };
       requireCondition(Boolean(progression[ticket.handoff]) && progression[ticket.handoff] === req.body.status, 'Handoff has already changed.', 409);
@@ -139,8 +136,10 @@ export async function createApp(env = process.env) {
     });
     res.json({ ok: true });
   });
-  api.post('/operations/queues/:service/next', requireRole('operator'), async (req, res) => {
-    const ticket = await store.change(state => callNext(state, serviceKey(req), req.body.currentId, queueClock()));
+  api.post('/operations/queues/:service/next', requireRole('operator', ...Object.keys(staffQueues)), async (req, res) => {
+    const key = serviceKey(req);
+    requireCondition(canCallQueue(req.user.role, key), 'You do not have access to this service queue.', 403);
+    const ticket = await store.change(state => callNext(state, key, req.body.currentId, queueClock()));
     push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
     res.json({ nowServing: ticket?.label || null });
   });

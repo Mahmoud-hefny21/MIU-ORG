@@ -24,6 +24,10 @@ export default function Operations({ user, view, embedded = false }) {
     <ErrorNote message={notice || error} />
     {view === 'arrivals' && <Arrival submit={submit} />}
     {view === 'handoff' && data && <Registrar handoffs={data.handoffs} canPrepare={user.role !== 'registrar'} submit={submit} />}
-    {view === 'queues' && data && <Queues queues={data.queues} canConfigure={user.role === 'admin'} canCall={user.role === 'operator'} submit={submit} />}
+    {user.role === 'registrar' && <nav className="staff-workspace-nav" aria-label="Registrar workspace">
+      <a href="/staff/queues" aria-current={view === 'queues' ? 'page' : undefined}>Registrar queue</a>
+      <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}>Handoffs</a>
+    </nav>}
+    {view === 'queues' && data && <Queues queues={data.queues} canConfigure={user.role === 'admin'} canCall={user.role !== 'admin'} submit={submit} />}
   </section>;
 }

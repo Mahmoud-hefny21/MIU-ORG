@@ -1,4 +1,7 @@
 @layer app {
   .registrar-handoff { border-inline-start: 3px solid var(--accent); }
   .registrar-handoff .pill { justify-self: start; }
+  .staff-workspace-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+  .staff-workspace-nav a { padding: 8px 12px; border-radius: 999px; text-decoration: none; color: var(--muted); }
+  .staff-workspace-nav [aria-current] { color: var(--accent); background: var(--soft); }
 }
