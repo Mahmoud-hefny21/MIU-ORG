@@ -8,7 +8,9 @@ export function SignIn({ config, onLogin, theme }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [googleLayoutReport, setGoogleLayoutReport] = useState('');
   const googleMount = useRef(null);
+  const diagnoseGoogleLayout = new URLSearchParams(window.location.search).has('google-layout');
 
   useEffect(() => {
     if (!config?.googleClientId) return;
@@ -61,6 +63,23 @@ export function SignIn({ config, onLogin, theme }) {
     finally { setBusy(false); }
   }
 
+  function inspectGoogleLayout() {
+    const mount = googleMount.current;
+    const frame = mount?.querySelector('iframe');
+    const rect = frame?.getBoundingClientRect();
+    const slot = mount?.getBoundingClientRect();
+    const style = frame && getComputedStyle(frame);
+    setGoogleLayoutReport([
+      'Login layout check',
+      'Viewport: ' + innerWidth + ' px, DPR: ' + devicePixelRatio + ', scale: ' + (window.visualViewport?.scale ?? 1),
+      'Slot: ' + (slot ? Math.round(slot.width) + ' × ' + Math.round(slot.height) : 'unavailable'),
+      'Frame: ' + (rect ? Math.round(rect.width) + ' × ' + Math.round(rect.height) : 'unavailable'),
+      'Frame offset: ' + (rect && slot ? Math.round(rect.x - slot.x) + ' px' : 'unavailable'),
+      'Frame CSS: ' + (style ? style.width + ', zoom ' + style.zoom + ', transform ' + style.transform : 'unavailable'),
+      matchMedia('(display-mode: standalone)').matches ? 'Installed app' : 'Browser tab',
+    ].join('\n'));
+  }
+
   return <section className="panel login-panel">
     <header className="login-heading">
       <img src={theme === 'dark' ? '/brand/miu-logo-white.png' : '/brand/miu-logo-color.webp'} alt="Misr International University" />
@@ -80,5 +99,9 @@ export function SignIn({ config, onLogin, theme }) {
         <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
       </form>
     {config?.googleClientId && <div className="login-google"><span className="login-divider">OR</span><div className="login-google-button" ref={googleMount} /></div>}
+    {diagnoseGoogleLayout && <>
+      <button type="button" className="text-button" onClick={inspectGoogleLayout}>Check Google button size</button>
+      {googleLayoutReport && <output className="login-layout-report">{googleLayoutReport}</output>}
+    </>}
   </section>;
 }

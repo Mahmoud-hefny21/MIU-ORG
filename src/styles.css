@@ -94,6 +94,7 @@
   .login-google-button { display: flex; justify-content: center; align-items: center; justify-self: center; width: 290px; height: 40px; color-scheme: light; }
   .login-google-button > div { display: flex; justify-content: center; width: 100%; }
   .login-google-button:not([data-ready]) { visibility: hidden; }
+  .login-layout-report { display: block; white-space: pre-wrap; font: .75rem/1.5 monospace; }
   .login-google-button iframe {
     flex: none;
     min-width: 310px;
