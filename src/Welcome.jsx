@@ -13,7 +13,6 @@ export function SignIn({ config, onLogin, theme }) {
   useEffect(() => {
     if (!config?.googleClientId) return;
     let active = true;
-    let resizeObserver;
     let buttonObserver;
     let paintFrame;
     loadGoogle().then(google => {
@@ -28,36 +27,24 @@ export function SignIn({ config, onLogin, theme }) {
           catch (error) { if (active) setError(error.message); }
         },
       });
-      let previousWidth = 0;
-      function renderButton() {
-        const width = Math.floor(mount.getBoundingClientRect().width);
-        if (!width || width === previousWidth) return;
-        previousWidth = width;
-        buttonObserver?.disconnect();
-        cancelAnimationFrame(paintFrame);
-        delete mount.dataset.ready;
-        mount.replaceChildren();
-        buttonObserver = new MutationObserver(() => {
-          const frame = mount.querySelector('iframe');
-          if (!frame) return;
-          buttonObserver.disconnect();
-          frame.addEventListener('load', () => {
-            if (!active || !mount.contains(frame)) return;
-            paintFrame = requestAnimationFrame(() => {
-              paintFrame = requestAnimationFrame(() => { mount.dataset.ready = 'true'; });
-            });
-          }, { once: true });
-        });
-        buttonObserver.observe(mount, { childList: true, subtree: true });
-        google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: String(width), locale: 'en' });
-      }
-      renderButton();
-      resizeObserver = new ResizeObserver(renderButton);
-      resizeObserver.observe(mount);
+      delete mount.dataset.ready;
+      mount.replaceChildren();
+      buttonObserver = new MutationObserver(() => {
+        const frame = mount.querySelector('iframe');
+        if (!frame) return;
+        buttonObserver.disconnect();
+        frame.addEventListener('load', () => {
+          if (!active || !mount.contains(frame)) return;
+          paintFrame = requestAnimationFrame(() => {
+            paintFrame = requestAnimationFrame(() => { mount.dataset.ready = 'true'; });
+          });
+        }, { once: true });
+      });
+      buttonObserver.observe(mount, { childList: true, subtree: true });
+      google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: '290', locale: 'en' });
     }).catch(error => { if (active) setError(error.message); });
     return () => {
       active = false;
-      resizeObserver?.disconnect();
       buttonObserver?.disconnect();
       cancelAnimationFrame(paintFrame);
     };
