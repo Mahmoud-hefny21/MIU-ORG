@@ -28,7 +28,7 @@ export function SignIn({ config, onLogin, theme }) {
       });
       let previousWidth = 0;
       function renderButton() {
-        const width = Math.min(400, Math.floor(mount.getBoundingClientRect().width));
+        const width = Math.floor(mount.getBoundingClientRect().width);
         if (!width || width === previousWidth) return;
         previousWidth = width;
         mount.replaceChildren();
@@ -68,7 +68,7 @@ export function SignIn({ config, onLogin, theme }) {
             <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
           </div>
         </div>
-        <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
       </form>
     {config?.googleClientId && <div className="login-google"><span className="login-divider">OR</span><div className="login-google-button" ref={googleMount} /></div>}
   </section>;
