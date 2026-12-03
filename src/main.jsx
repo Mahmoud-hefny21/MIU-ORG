@@ -120,5 +120,19 @@ function App() {
 
 createRoot(document.getElementById('root')).render(<App />);
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/app-worker.js').catch(console.error));
+  const workers = navigator.serviceWorker;
+  const hadController = Boolean(workers.controller);
+  workers.addEventListener('controllerchange', () => {
+    if (hadController) window.location.reload();
+  }, { once: true });
+  window.addEventListener('load', async () => {
+    try {
+      const registration = await workers.register('/app-worker.js', { updateViaCache: 'none' });
+      const checkForUpdate = () => registration.update().catch(console.error);
+      checkForUpdate();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForUpdate();
+      });
+    } catch (error) { console.error(error); }
+  });
 }
