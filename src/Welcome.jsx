@@ -14,6 +14,8 @@ export function SignIn({ config, onLogin, theme }) {
     if (!config?.googleClientId) return;
     let active = true;
     let resizeObserver;
+    let buttonObserver;
+    let paintFrame;
     loadGoogle().then(google => {
       if (!active) return;
       const mount = googleMount.current;
@@ -31,14 +33,34 @@ export function SignIn({ config, onLogin, theme }) {
         const width = Math.floor(mount.getBoundingClientRect().width);
         if (!width || width === previousWidth) return;
         previousWidth = width;
+        buttonObserver?.disconnect();
+        cancelAnimationFrame(paintFrame);
+        delete mount.dataset.ready;
         mount.replaceChildren();
-        google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: String(width) });
+        buttonObserver = new MutationObserver(() => {
+          const frame = mount.querySelector('iframe');
+          if (!frame) return;
+          buttonObserver.disconnect();
+          frame.addEventListener('load', () => {
+            if (!active || !mount.contains(frame)) return;
+            paintFrame = requestAnimationFrame(() => {
+              paintFrame = requestAnimationFrame(() => { mount.dataset.ready = 'true'; });
+            });
+          }, { once: true });
+        });
+        buttonObserver.observe(mount, { childList: true, subtree: true });
+        google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: String(width), locale: 'en' });
       }
       renderButton();
       resizeObserver = new ResizeObserver(renderButton);
       resizeObserver.observe(mount);
     }).catch(error => { if (active) setError(error.message); });
-    return () => { active = false; resizeObserver?.disconnect(); };
+    return () => {
+      active = false;
+      resizeObserver?.disconnect();
+      buttonObserver?.disconnect();
+      cancelAnimationFrame(paintFrame);
+    };
   }, [config?.googleClientId, onLogin]);
 
 
