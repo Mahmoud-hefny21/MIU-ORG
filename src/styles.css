@@ -92,9 +92,18 @@
   .login-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .75rem; font-weight: 750; }
   .login-divider::before, .login-divider::after { content: ''; height: 1px; flex: 1; background: var(--line); }
   .login-google-button { display: flex; justify-content: center; align-items: center; justify-self: center; width: 290px; height: 40px; color-scheme: light; }
-  .login-google-button > div { width: 100%; }
+  .login-google-button > div { display: flex; justify-content: center; width: 100%; }
   .login-google-button:not([data-ready]) { visibility: hidden; }
-  .login-google-button iframe { border-radius: 999px; color-scheme: light; }
+  .login-google-button iframe {
+    flex: none;
+    min-width: 310px;
+    max-width: 310px;
+    min-height: 44px;
+    max-height: 44px;
+    margin-inline: 0 !important;
+    border-radius: 999px;
+    color-scheme: light;
+  }
   @media (max-width: 580px) {
     main.shell:has(.login-panel) { width: calc(100% - 12px); }
     .login-panel { width: min(100%, 340px); padding-inline: clamp(8px, calc((100% - 292px) / 2), 24px); }
