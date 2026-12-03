@@ -10,13 +10,11 @@ import { ErrorNote, useData } from './components.jsx';
 
 const staffPages = {
   outside: ['arrivals'],
-  inside: ['handoff'],
   inside_007: ['handoff'],
   inside_oob: ['handoff'],
   registrar: ['queues', 'handoff'],
   advising_staff: ['queues'],
   finance_staff: ['queues'],
-  operator: ['queues'],
   admin: ['overview', 'accounts', 'queues', 'arrivals', 'handoff'],
 };
 

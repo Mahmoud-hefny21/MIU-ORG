@@ -4,7 +4,7 @@ import { requireCondition } from './queue.js';
 
 const google = new OAuth2Client();
 const domain = 'miuegypt.edu.eg';
-export const roles = ['applicant', 'student', 'outside', 'inside', 'inside_007', 'inside_oob', 'registrar', 'advising_staff', 'finance_staff', 'operator', 'admin'];
+export const roles = ['applicant', 'student', 'outside', 'inside_007', 'inside_oob', 'registrar', 'advising_staff', 'finance_staff', 'admin'];
 const universityRoles = roles.filter(role => role !== 'applicant');
 const miuEmail = /^[^@\s]+@miuegypt\.edu\.eg$/i;
 const placeholder = '00'.repeat(16) + ':' + '00'.repeat(64);

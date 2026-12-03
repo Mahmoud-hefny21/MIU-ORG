@@ -6,10 +6,10 @@ import Operations from './Operations.jsx';
 import './admin.css';
 
 const roles = {
-  applicant: 'Applicant', student: 'MIU Student', outside: 'Outside Usher', inside: 'Inside Usher (both rooms)',
+  applicant: 'Applicant', student: 'MIU Student', outside: 'Outside Usher',
   inside_007: 'Usher · Room 007', inside_oob: 'Usher · Room OOB',
   registrar: 'Registrar Staff', advising_staff: 'Academic Advising Staff', finance_staff: 'Tuition Payment Staff',
-  operator: 'Queue Operator', admin: 'Administrator', disabled: 'Disabled',
+  admin: 'Administrator', disabled: 'Disabled',
 };
 const pages = { overview: [ChartNoAxesColumn, 'Overview'], accounts: [UsersRound, 'Accounts & roles'],
   queues: [LayoutList, 'Service queues'], arrivals: [ScanLine, 'Arrivals'], handoff: [ClipboardCheck, 'Handoffs'] };

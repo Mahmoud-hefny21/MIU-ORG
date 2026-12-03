@@ -18,10 +18,10 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   const app = express();
   const api = express.Router();
   const usherRooms = { inside_007: 'Room 007', inside_oob: 'Room OOB' };
-  const handoffRoles = ['inside', ...Object.keys(usherRooms), 'registrar', 'admin'];
+  const handoffRoles = [...Object.keys(usherRooms), 'registrar', 'admin'];
   const canSeeRoom = (role, room) => !usherRooms[role] || usherRooms[role] === room;
   const staffQueues = { registrar: 'registrar', advising_staff: 'advising', finance_staff: 'finance' };
-  const canCallQueue = (role, service) => role === 'operator' || staffQueues[role] === service;
+  const canCallQueue = (role, service) => staffQueues[role] === service;
   const origins = (env.APP_ORIGINS || ('http://localhost:5173,http://localhost:' + (env.PORT || 3001))).split(',').map(value => value.trim());
   if (env.VERCEL_URL) origins.push('https://' + env.VERCEL_URL);
   if (env.VERCEL_PROJECT_PRODUCTION_URL) origins.push('https://' + env.VERCEL_PROJECT_PRODUCTION_URL);
@@ -121,7 +121,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const ticket = await store.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock()));
     res.json({ label: ticket.label, name: ticket.name, room: ticket.room });
   });
-  api.get('/operations', requireRole('outside', 'operator', ...handoffRoles, ...Object.keys(staffQueues)), async (req, res) => {
+  api.get('/operations', requireRole('outside', ...handoffRoles, 'advising_staff', 'finance_staff'), async (req, res) => {
     const state = await store.read();
     const { day } = queueClock();
     const tickets = state.tickets.filter(ticket => ticket.day === day);
@@ -136,7 +136,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     });
     res.json({ day, handoffs, queues });
   });
-  api.post('/operations/handoff/:id', requireRole('inside', ...Object.keys(usherRooms), 'admin'), async (req, res) => {
+  api.post('/operations/handoff/:id', requireRole(...Object.keys(usherRooms), 'admin'), async (req, res) => {
     await store.change(state => {
       const ticket = state.tickets.find(item => item.id === req.params.id && item.day === queueClock().day && item.handoff);
       requireCondition(ticket && canSeeRoom(req.user.role, ticket.room), 'Handoff unavailable.', 404);
@@ -146,7 +146,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     });
     res.json({ ok: true });
   });
-  api.post('/operations/queues/:service/next', requireRole('operator', ...Object.keys(staffQueues)), async (req, res) => {
+  api.post('/operations/queues/:service/next', requireRole(...Object.keys(staffQueues)), async (req, res) => {
     const key = serviceKey(req);
     requireCondition(canCallQueue(req.user.role, key), 'You do not have access to this service queue.', 403);
     const ticket = await store.change(state => callNext(state, key, req.body.currentId, queueClock()));
