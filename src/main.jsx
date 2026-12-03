@@ -27,9 +27,9 @@ function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('miu-theme', theme); }, [theme]);
   useEffect(() => {
-    Promise.all([api('/config'), api('/session')]).then(([settings, session]) => {
-      setConfig(settings); setUser(session.user);
-    }).catch(error => setNotice(error.message)).finally(() => setReady(true));
+    api('/config').then(setConfig).catch(error => setNotice(error.message));
+    api('/session').then(session => setUser(session.user))
+      .catch(error => setNotice(error.message)).finally(() => setReady(true));
     const canInstall = event => { event.preventDefault(); setInstall(event); };
     const installed = () => setInstall(null);
     window.addEventListener('beforeinstallprompt', canInstall);

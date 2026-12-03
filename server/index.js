@@ -8,16 +8,13 @@ import { createStore, databaseSettings } from './store.js';
 import { createAuth, publicUser } from './auth.js';
 import { mountAdmin } from './admin.js';
 import { createPush } from './push.js';
-import { campusImageUrl } from './media.js';
+import { clientConfig, pushSettings } from './client-config.js';
 import { availability, bookingDays, cairoNow, callNext, checkIn, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
 
 export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
   const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
   const auth = createAuth({ pool: store.pool, accounts, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
-  const push = createPush({
-    appId: env.ONESIGNAL_APP_ID, apiKey: env.ONESIGNAL_API_KEY, secret: env.ONESIGNAL_ALIAS_SECRET, url: env.PUBLIC_URL,
-  });
-  const campusImage = campusImageUrl(env);
+  const push = createPush(pushSettings(env));
   const app = express();
   const api = express.Router();
   const usherRooms = { inside_007: 'Room 007', inside_oob: 'Room OOB' };
@@ -57,7 +54,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       return ipKeyGenerator(isIP(ip) ? ip : req.ip);
     } }),
   });
-  api.get('/config', (req, res) => res.json({ googleClientId: env.GOOGLE_CLIENT_ID || null, pushAppId: push.config, campusImage }));
+  api.get('/config', (req, res) => res.json(clientConfig(env)));
   api.get('/session', async (req, res) => {
     const user = await auth.read(req);
     res.json({ user: user ? publicUser(user) : null });

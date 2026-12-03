@@ -1,5 +1,6 @@
 import { createApp } from '../server/index.js';
 import { forwardApi } from '../server/upstream.js';
+import { clientConfig } from '../server/client-config.js';
 
 let application;
 
@@ -9,6 +10,11 @@ export default async function handler(req, res) {
   if (path !== null) {
     url.searchParams.delete('__queue_path');
     req.url = '/api/' + path + url.search;
+  }
+  if (['GET', 'HEAD'].includes(req.method) && new URL(req.url, 'http://localhost').pathname === '/api/config') {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(clientConfig(process.env)));
   }
   try {
     if (process.env.API_UPSTREAM_URL) return await forwardApi(req, res, process.env.API_UPSTREAM_URL, process.env.API_PROXY_SECRET);
