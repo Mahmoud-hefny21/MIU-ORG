@@ -92,8 +92,8 @@
   .login-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .75rem; font-weight: 750; }
   .login-divider::before, .login-divider::after { content: ''; height: 1px; flex: 1; background: var(--line); }
   .login-google-button { display: flex; justify-content: center; align-items: center; width: min(100%, 290px); min-width: 0; min-height: 40px; margin-inline: auto; color-scheme: light; }
-  .login-google-button > div { display: grid; justify-items: center; width: 100%; max-width: 100%; }
-  .login-google-button iframe { display: block; max-width: 100%; margin-inline: auto; border-radius: 999px; color-scheme: light; }
+  .login-google-button > div { width: 100%; }
+  .login-google-button iframe { border-radius: 999px; color-scheme: light; }
   @media (max-width: 580px) { .login-panel { width: min(100%, 340px); } }
   .stack { display: grid; gap: 14px; }
   label { display: grid; gap: 6px; font-weight: 650; }
