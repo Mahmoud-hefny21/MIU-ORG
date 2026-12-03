@@ -13,8 +13,10 @@ export function SignIn({ config, onLogin, theme }) {
   useEffect(() => {
     if (!config?.googleClientId) return;
     let active = true;
+    let resizeObserver;
     loadGoogle().then(google => {
       if (!active) return;
+      const mount = googleMount.current;
       google.initialize({
         client_id: config.googleClientId, hd: 'miuegypt.edu.eg',
         callback: async ({ credential }) => {
@@ -24,9 +26,19 @@ export function SignIn({ config, onLogin, theme }) {
           catch (error) { if (active) setError(error.message); }
         },
       });
-      google.renderButton(googleMount.current, { theme: 'outline', size: 'large', text: 'signin_with' });
+      let previousWidth = 0;
+      function renderButton() {
+        const width = Math.min(400, Math.floor(mount.getBoundingClientRect().width));
+        if (!width || width === previousWidth) return;
+        previousWidth = width;
+        mount.replaceChildren();
+        google.renderButton(mount, { type: 'standard', theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width });
+      }
+      renderButton();
+      resizeObserver = new ResizeObserver(renderButton);
+      resizeObserver.observe(mount);
     }).catch(error => { if (active) setError(error.message); });
-    return () => { active = false; };
+    return () => { active = false; resizeObserver?.disconnect(); };
   }, [config?.googleClientId, onLogin]);
 
 
@@ -58,6 +70,6 @@ export function SignIn({ config, onLogin, theme }) {
         </div>
         <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
       </form>
-    {config?.googleClientId && <div className="login-google"><span>or</span><div ref={googleMount} /></div>}
+    {config?.googleClientId && <div className="login-google"><span className="login-divider">OR</span><div className="login-google-button" ref={googleMount} /></div>}
   </section>;
 }
