@@ -24,6 +24,7 @@ function App() {
   const [install, setInstall] = useState(null);
   const route = readRoute(window.location.pathname);
   const isCustomer = ['applicant', 'student'].includes(user?.role);
+  const canRenderPage = ready || (config && ['welcome', 'sign-in'].includes(route.area));
 
   useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('miu-theme', theme); }, [theme]);
   useEffect(() => {
@@ -112,7 +113,7 @@ function App() {
         <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> My tickets</a>
         <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
       </nav>}
-      {ready ? <Page route={route} user={user} config={config} theme={theme} /> : <p>Loading Smart Queue…</p>}
+      {canRenderPage ? <Page route={route} user={user} config={config} theme={theme} /> : <p>Loading Smart Queue…</p>}
     </main>
     <SiteFooter theme={theme} home={home} />
   </>;
