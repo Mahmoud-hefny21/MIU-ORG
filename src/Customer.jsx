@@ -3,8 +3,8 @@ import { ArrowLeft, Check, ChevronDown, ChevronRight, Clock3, Download, Headphon
 import { api, date, reservationRequestId, windowLabel } from './api.js';
 import { CampusPhoto, ErrorNote, Hours, LoadingScreen, Metrics, Section, serviceIcons, serviceNames, useData } from './components.jsx';
 
-export function Services() {
-  const { data, error, reload } = useData('/services');
+export function Services({ previewRole }) {
+  const { data, error, reload } = useData(previewRole ? '/admin/customer-services/' + previewRole : '/services');
   return <div className="workspace service-detail-page">
     <header className="panel service-hub-head">
       <CampusPhoto caption={false} />
@@ -12,8 +12,8 @@ export function Services() {
         <div className="service-hub-title">
           <span className="icon-box"><QrCode size={22} /></span>
           <div>
-            <h1>Select Service</h1>
-            <p className="intro">Choose an eligible MIU service to view its live queue and reserve an arrival window.</p>
+            <h1>{previewRole ? (previewRole === 'student' ? 'Student services' : 'Applicant services') : 'Select Service'}</h1>
+            <p className="intro">{previewRole ? 'Admin preview · View the services available to this role.' : 'Choose an eligible MIU service to view its live queue and reserve an arrival window.'}</p>
           </div>
         </div>
         <div className="hero-meta service-hub-meta">
@@ -25,8 +25,12 @@ export function Services() {
     <Section title="Available services"><ErrorNote message={error} />
       {error && <button className="text-button" onClick={reload}>Retry loading services</button>}
       {!data && !error && <LoadingScreen label="Loading your page…" />}
+      {previewRole && data?.length === 0 && <p>No services available for this role.</p>}
       <div className="service-list">{data?.map(service => {
         const Icon = serviceIcons[service.id] ?? Ticket;
+        if (previewRole) return <article className="account-card" key={service.id}>
+          <span className="icon-box"><Icon /></span><span><strong>{service.name}</strong><small>{service.description}</small></span>
+        </article>;
         return <a className="account-card" key={service.id} href={'/services/' + service.id}>
           <span className="icon-box"><Icon /></span><span><strong>{service.name}</strong><small>{service.description}</small></span><ChevronRight size={18} />
         </a>;

@@ -119,12 +119,15 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   };
   const customerRole = role => (['outside', 'inside_007', 'inside_oob'].includes(role) ? 'student' : role);
 
-  api.get('/services', async (req, res) => {
-    const state = await req.queueStore.read();
-    const role = customerRole(req.user.role);
-    res.json(Object.entries(serviceCatalog(state)).filter(([, service]) => service.role === role)
+  const eligibleServices = (state, role) => Object.entries(serviceCatalog(state)).filter(([, service]) => service.role === role)
       .map(([id, { name, description, location, mode, onlineUrl, instructions, routing, role, prefix }]) =>
-        ({ id, name, description, location, mode, onlineUrl, instructions, role, prefix, routed: Boolean(routing?.length) })));
+        ({ id, name, description, location, mode, onlineUrl, instructions, role, prefix, routed: Boolean(routing?.length) }));
+  api.get('/services', async (req, res) => {
+    res.json(eligibleServices(await req.queueStore.read(), customerRole(req.user.role)));
+  });
+  api.get('/admin/customer-services/:role', requireRole('admin'), async (req, res) => {
+    requireCondition(['student', 'applicant'].includes(req.params.role), 'Workspace unavailable.', 404);
+    res.json(eligibleServices(await req.queueStore.read(), req.params.role));
   });
   api.get('/services/:service', async (req, res) => {
     const state = await req.queueStore.read();

@@ -12,6 +12,8 @@ const customerLinks = [
 
 const adminDashboards = [
   { href: '/staff/overview', label: 'Admin Dashboard', Icon: LayoutGrid },
+  { href: '/staff/student', label: 'Student', Icon: UserRound },
+  { href: '/staff/applicant', label: 'Applicant', Icon: Ticket },
   { href: '/admissions', label: 'Admissions Office', Icon: Building2 },
   { href: '/admissions?view=schedule', label: 'Team Leader & Assistant · Tasks', Icon: ClipboardCheck },
   { href: '/admissions?view=members', label: 'Usher team · Members', Icon: UsersRound },

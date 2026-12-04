@@ -17,8 +17,13 @@ export default async function handler(req, res) {
     return res.end(req.method === 'HEAD' ? undefined : JSON.stringify(clientConfig(process.env)));
   }
   try {
-    if (process.env.API_UPSTREAM_URL) return await forwardApi(req, res, process.env.API_UPSTREAM_URL, process.env.API_PROXY_SECRET);
-    application ??= createApp();
+    if (process.env.DATABASE_PROVIDER !== 'neon' && process.env.API_UPSTREAM_URL) {
+      return await forwardApi(req, res, process.env.API_UPSTREAM_URL, process.env.API_PROXY_SECRET);
+    }
+    const config = process.env.DATABASE_PROVIDER === 'neon'
+      ? { ...process.env, API_PROXY_SECRET: undefined }
+      : process.env;
+    application ??= createApp(config);
     const app = await application;
     return app(req, res);
   } catch (error) {

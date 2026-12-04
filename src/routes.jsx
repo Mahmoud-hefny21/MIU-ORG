@@ -81,6 +81,9 @@ export function Page({ route, user, config, theme }) {
   }
   const staff = staffPages[user.role];
   const customerAccess = !staff || usherRoles.includes(user.role);
+  if (user.role === 'admin' && area === 'staff' && ['student', 'applicant'].includes(detail)) {
+    return <Services previewRole={detail} />;
+  }
   if (staff && area === 'staff' && staff.includes(detail)) {
     return user.role === 'admin' ? <Admin user={user} view={detail} /> : <Operations user={user} view={detail} />;
   }
