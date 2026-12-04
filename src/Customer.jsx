@@ -24,7 +24,7 @@ export function Services() {
     </header>
     <Section title="Available services"><ErrorNote message={error} />
       {error && <button className="text-button" onClick={reload}>Retry loading services</button>}
-      {!data && !error && <LoadingScreen compact label="Loading services…" />}
+      {!data && !error && <LoadingScreen label="Loading your page…" />}
       <div className="service-list">{data?.map(service => {
         const Icon = serviceIcons[service.id];
         return <a className="account-card" key={service.id} href={'/services/' + service.id}>
@@ -326,7 +326,7 @@ export function Booking({ service, showBooking }) {
           )}
         </form>
       </div>
-    ) : !error && <LoadingScreen compact label="Loading live queue…" />}
+    ) : !error && <LoadingScreen label="Loading your page…" />}
   </div>;
 }
 
@@ -408,10 +408,9 @@ export function Tickets({ focused }) {
           <Hours>{date(active.day)} · {windowLabel(active.start, active.end)}</Hours>
           <p className="hours"><MapPin size={17} />{active.room}</p>
           {active.checkedInAt && <p className="muted">Checked in at {checkInClock.format(new Date(active.checkedInAt))}{active.admittedLate ? ' (late arrival)' : ''}</p>}
-          {active.status !== 'replaced' && <>
+          {active.status !== 'replaced' && (
             <a className="button primary" href={'/api/tickets/' + active.id + '/qr'} download={active.label + '-QR.png'}><Download size={17} /> Download QR</a>
-            <details><summary><QrCode size={16} /> Manual verification code</summary><code>{active.token}</code></details>
-          </>}
+          )}
         </div>
         {active.status !== 'replaced' && (
           <div className="stack">
@@ -433,7 +432,7 @@ export function Tickets({ focused }) {
         )}
       </div>
     )}
-    {!data && !error && <LoadingScreen compact label="Loading your tickets…" />}
+    {!data && !error && <LoadingScreen label="Loading your page…" />}
   </div>;
 }
 
@@ -446,6 +445,7 @@ export function CustomerHome({ campusImage }) {
     .sort((a, b) => Number(b.status === 'called') - Number(a.status === 'called') ||
       (a.day + a.start).localeCompare(b.day + b.start));
   return <div className="workspace customer-home">
+    {(!tickets || !services) && !ticketError && !serviceError && <LoadingScreen label="Loading your page…" />}
     <section className="customer-banner">
       <CampusPhoto url={campusImage} caption={false} />
       <div className="customer-banner-copy">
@@ -469,11 +469,18 @@ export function CustomerHome({ campusImage }) {
       </div>
       <div className="reservation-list" ref={reservationList}>
         {active.map(ticket => <article className="reservation-slide" key={ticket.id}>
-          <div className="next-heading"><strong>{ticket.label}</strong><span className="pill">{statuses[ticket.status]}</span></div>
-          <p>{serviceNames[ticket.service]} · {ticket.room}</p>
-          <p>{date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</p>
-          {ticket.status !== 'called' && <p>Estimated wait {ticket.estimatedMinutes} min</p>}
-          <a className="button secondary" href={'/tickets/' + ticket.id}>View ticket</a>
+          <div className="reservation-slide-main">
+            <div className="reservation-slide-head">
+              <strong>{ticket.label}</strong>
+              <span className="pill">{statuses[ticket.status]}</span>
+              <span className="reservation-slide-service">{serviceNames[ticket.service]} · {ticket.room}</span>
+            </div>
+            <p className="reservation-slide-meta">
+              <span>{date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</span>
+              {ticket.status !== 'called' && <span>Est. wait {ticket.estimatedMinutes} min</span>}
+            </p>
+          </div>
+          <a className="button secondary" href={'/tickets/' + ticket.id}>View ticket <ChevronRight size={15} /></a>
         </article>)}
       </div>
     </section>}

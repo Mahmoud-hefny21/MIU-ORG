@@ -54,7 +54,7 @@ export default function Help({ home }) {
       <section className="panel help-info-card">
         <h2><QrCode size={18} /> QR Ticket &amp; Late Arrivals</h2>
         <ul className="help-list">
-          <li><strong>Single-use QR:</strong> Each booking generates a unique QR code that confirms check-in once. A manual verification code is included on every ticket.</li>
+          <li><strong>Single-use pass:</strong> Each booking generates a unique code that confirms check-in once. Ushers can also check you in manually using your ticket number.</li>
           <li><strong>Live wait times:</strong> Queue positions and wait times are live estimates and update as staff call the next ticket.</li>
           <li><strong>Missed your window?</strong> If you arrive late before rebooking, ask the outside usher to admit you. Rebooking for the same service &amp; day opens only after both your window ends and your turn passes (replacing the old QR).</li>
         </ul>

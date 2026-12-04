@@ -168,7 +168,7 @@ function App() {
         }}>Try again</button>
       </section>}
       {(ready || route.area === 'help') && <Page route={route} user={user} config={config} theme={theme} />}
-      {!ready && !startupError && route.area !== 'help' && <LoadingScreen label="Loading MIU Smart Queue…" />}
+      {!ready && !startupError && route.area !== 'help' && <LoadingScreen label="Loading your page…" />}
     </main>
     <SiteFooter theme={theme} home={home} />
   </>;

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import { createApp } from '../server/index.js';
 import { hashPassword, roles } from '../server/auth.js';
-import { renderTicketQr } from '../server/qr.js';
+import { renderTicketQr, tokenToCodeHex } from '../server/qr.js';
+import { decodeMiuCircleCode } from '../src/circle-decoder.js';
 import { availability, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, updateSettings } from '../server/queue.js';
 
 test('Cairo date, operating hours and independent queue positions', () => {
@@ -168,17 +168,24 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
   }
 });
 
-test('styled MIU QR PNG decodes to the exact token with jsQR', async () => {
+test('circular MIU code PNG decodes back to the exact unique ticket code and supports manual booking-number lookup', async () => {
   const tokens = [randomUUID(), randomUUID(), randomUUID()];
   for (const token of tokens) {
     const buffer = await renderTicketQr(token);
     const png = PNG.sync.read(buffer);
-    assert.ok(png.width >= 300 && png.width === png.height);
-    // Preserve white quiet zone at top-left corner
+    assert.ok(png.width >= 600 && png.width === png.height);
     assert.deepEqual([png.data[0], png.data[1], png.data[2]], [255, 255, 255]);
-    const decoded = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
-    assert.equal(decoded?.data, token);
+    const decoded = decodeMiuCircleCode(new Uint8ClampedArray(png.data), png.width, png.height);
+    assert.equal(decoded, tokenToCodeHex(token));
   }
+  // Manual booking-number check-in (e.g., R001) also works cleanly
+  const state = initialState();
+  const day = '2026-12-04';
+  const user = { id: 'u1', role: 'applicant', display_name: 'Applicant' };
+  const t = reserve(state, user, 'registrar', { requestId: randomUUID(), day, start: '08:30', education: 'British' }, { day, minute: 480 });
+  const checked = checkIn(state, t.label.toLowerCase(), 'Manual label', { day, minute: 485 });
+  assert.equal(checked.id, t.id);
+  assert.equal(checked.status, 'checked_in');
 });
 
 test('unique tokens, single-use check-in with timestamp, missed-appointment rebooking and late admission', () => {
@@ -295,11 +302,11 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
     const [t1] = await (await request('/tickets', 'GET', app1)).json();
     const [t2] = await (await request('/tickets', 'GET', app2)).json();
 
-    // Verify styled QR endpoint decodes with jsQR to t1.token
+    // Verify circular MIU code endpoint decodes to t1's unique code
     const qrRes = await request('/tickets/' + t1.id + '/qr', 'GET', app1);
     assert.equal(qrRes.status, 200);
     const qrPng = PNG.sync.read(Buffer.from(await qrRes.arrayBuffer()));
-    assert.equal(jsQR(new Uint8ClampedArray(qrPng.data), qrPng.width, qrPng.height)?.data, t1.token);
+    assert.equal(decodeMiuCircleCode(new Uint8ClampedArray(qrPng.data), qrPng.width, qrPng.height), tokenToCodeHex(t1.token));
 
     // Applicant 2 checks in and gets called, then time moves past 09:00 so Applicant 1 is eligible for rebooking OR late admission
     currentMinute = 8 * 60 + 40;

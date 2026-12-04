@@ -39,7 +39,7 @@ export function readRoute(path) {
 
 function Redirect({ to }) {
   useEffect(() => { window.location.replace(to); }, [to]);
-  return <LoadingScreen label="Opening page…" />;
+  return <LoadingScreen label="Loading your page…" />;
 }
 
 function ServicePage({ id, showBooking }) {
@@ -49,7 +49,7 @@ function ServicePage({ id, showBooking }) {
   if (service) return <Booking service={service} showBooking={showBooking} />;
   return <div className="workspace">
     <ErrorNote message={error || (data ? 'Service unavailable for this account.' : '')} />
-    {!data && !error && <LoadingScreen compact label="Loading service…" />}
+    {!data && !error && <LoadingScreen label="Loading your page…" />}
     <a className="text-button" href="/services">All services</a>
   </div>;
 }

@@ -1,5 +1,9 @@
 @layer reset, app;
 
+@keyframes miu-spin {
+  to { transform: rotate(360deg); }
+}
+
 @layer reset {
   *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; }
@@ -292,6 +296,96 @@
   }
   input[type=radio] { width: auto; min-height: auto; accent-color: var(--accent); }
 
+  /* ── Branded MIU Loading Screen ──────────────────────────────────── */
+  .loading-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: #ffffff;
+  }
+  [data-theme=dark] .loading-screen {
+    background: var(--page);
+  }
+  .loading-screen.is-compact {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    min-height: 260px;
+    padding: 28px 16px;
+    background: transparent;
+  }
+  .loading-card {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 20px;
+    width: min(100%, 256px);
+    min-height: 232px;
+    padding: 32px 24px 28px;
+    border-radius: 22px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    box-shadow: 0 10px 30px -14px rgb(110 18 34 / .2), 0 4px 12px -6px rgb(27 35 64 / .08);
+    text-align: center;
+  }
+  .loading-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 100%);
+  }
+  [data-theme=dark] .loading-card {
+    box-shadow: 0 14px 36px -14px rgb(0 0 0 / .6);
+  }
+  .loading-orbit {
+    position: relative;
+    width: 102px;
+    height: 102px;
+    display: grid;
+    place-items: center;
+  }
+  .loading-ring {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 3.5px solid var(--line);
+    border-top-color: var(--brand);
+    border-right-color: var(--accent);
+    animation: miu-spin .9s linear infinite;
+  }
+  .loading-logo {
+    width: 66px;
+    height: 34px;
+    object-fit: contain;
+    position: relative;
+    z-index: 1;
+  }
+  .loading-logo-dark { display: none; }
+  [data-theme=dark] .loading-logo-light { display: none; }
+  [data-theme=dark] .loading-logo-dark { display: block; }
+  .loading-copy {
+    display: grid;
+    gap: 6px;
+  }
+  .loading-title {
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -.015em;
+  }
+  .loading-label {
+    color: var(--ink);
+    font-size: .92rem;
+    font-weight: 700;
+    opacity: .84;
+  }
+
   /* ── Feedback, Alerts & Status ───────────────────────────────────── */
   .error {
     color: var(--brand);
@@ -307,13 +401,13 @@
     max-width: 1320px;
     margin: 14px auto 0;
   }
-  main [role="status"]:not(.pill) {
+  main [role="status"]:not(.pill):not(.loading-screen) {
     color: var(--muted);
     font-size: .9rem;
     font-weight: 600;
     padding: 6px 2px;
   }
-  main.shell > [role="status"]:not(.pill) {
+  main.shell > [role="status"]:not(.pill):not(.loading-screen) {
     max-width: 1320px;
     margin: 10px auto 0;
   }
@@ -967,24 +1061,26 @@
   /* ── Next Service Highlight Card ─────────────────────────────────── */
   .next-service {
     display: grid;
-    gap: 10px;
+    gap: 8px;
     background: var(--surface-burgundy);
     color: #fff8f8;
-    padding: 22px 24px;
-    border-radius: var(--radius);
+    padding: 14px 18px;
+    border-radius: 16px;
     box-shadow: var(--shadow);
   }
   [data-theme=dark] .next-service { border: 1px solid rgb(255 143 160 / .35); }
-  .next-service h2 { font-size: .95rem; font-weight: 760; color: #ffdfe4; letter-spacing: .02em; text-transform: uppercase; }
+  .next-service h2 { font-size: .74rem; font-weight: 780; color: #ffdfe4; letter-spacing: .08em; text-transform: uppercase; }
   .next-service strong {
-    font-size: 2.35rem;
+    font-size: 1.55rem;
     font-weight: 880;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     letter-spacing: -.03em;
   }
-  .next-service p { color: rgb(255 245 246 / .9); font-size: .92rem; }
+  .next-service p { color: rgb(255 245 246 / .88); font-size: .82rem; }
   .next-service .pill {
+    padding: 3px 10px;
+    font-size: .74rem;
     background: rgb(255 255 255 / .16);
     color: #ffffff;
     border-color: rgb(255 255 255 / .26);
@@ -1001,18 +1097,41 @@
     flex: 0 0 100%;
     box-sizing: border-box;
     min-width: 0;
-    display: grid;
-    align-content: start;
-    gap: 7px;
-    padding: 4px 2px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 2px 0;
     scroll-snap-align: start;
+  }
+  .reservation-slide-main {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .reservation-slide-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+  .reservation-slide-service {
+    font-size: .86rem;
+    font-weight: 680;
+    color: #fff6f7;
+  }
+  .reservation-slide-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
   }
   .reservation-controls { display: flex; gap: 6px; }
   .reservation-controls button {
     display: grid;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     border-radius: 50%;
     color: #ffffff;
@@ -1025,7 +1144,10 @@
     border-color: #ffffff;
   }
   .next-service .secondary {
-    margin-top: 6px;
+    min-height: 36px;
+    padding: 7px 15px;
+    font-size: .83rem;
+    white-space: nowrap;
     background: #fff6f5;
     color: #781724;
     border: 0;
@@ -1691,11 +1813,18 @@
   }
   .ticket {
     position: relative;
+    overflow: hidden;
     max-width: 420px;
     margin-inline: auto;
     border: 1px solid var(--line-strong);
-    border-top: 5px solid var(--brand);
-    padding: clamp(20px, 3.5vw, 26px);
+    padding: clamp(22px, 3.5vw, 28px);
+  }
+  .ticket::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: var(--button);
   }
   .ticket-check {
     border-radius: 50%;
@@ -1719,16 +1848,17 @@
     border-bottom: 1.5px dashed var(--line-strong);
   }
   .qr {
-    width: 196px;
+    width: 248px;
     max-width: 100%;
-    margin-block: 4px;
+    aspect-ratio: 1;
+    margin-block: 6px;
     background: #ffffff;
-    padding: 12px;
-    border-radius: 14px;
-    border: 1px solid var(--line-strong);
-    box-shadow: 0 4px 12px -6px rgb(27 35 64 / .16);
+    padding: 6px;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    box-shadow: 0 10px 24px -12px rgb(27 35 64 / .24);
   }
-  .qr img { width: 100%; border-radius: 4px; }
+  .qr img { width: 100%; height: 100%; border-radius: 50%; object-fit: contain; }
 
   .ticket .hours { justify-content: center; flex-wrap: wrap; }
   .ticket details {
@@ -2214,7 +2344,8 @@
     .workspace > .button.primary,
     .ticket .button.primary,
     .empty .button.primary,
-    .next-service .secondary { width: 100%; }
+    .next-service { padding: 13px 15px; }
+    .next-service .secondary { width: auto; }
     .campus-photo { min-height: 220px; }
     .customer-banner { min-height: 256px; }
     .customer-banner .campus-photo { inset: 0; }

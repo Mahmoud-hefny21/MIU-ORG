@@ -51,16 +51,19 @@ export function CampusPhoto({ url, caption = true }) {
     {caption && <span><Landmark size={16} /> Misr International University</span>}
   </div>;
 }
-export function LoadingScreen({ label = 'Loading Smart Queue…', compact = false }) {
+export function LoadingScreen({ title = 'MIU Smart Queue', label = 'Loading your page…', compact = false }) {
   return (
     <div className={compact ? 'loading-screen is-compact' : 'loading-screen'} role="status" aria-live="polite">
-      <div className="loading-card panel">
-        <div className="loading-logo" aria-hidden="true">
-          <img className="loading-logo-light" src="/brand/miu-logo-color.webp" alt="" />
-          <img className="loading-logo-dark" src="/brand/miu-logo-white.png" alt="" />
+      <div className="loading-card">
+        <div className="loading-orbit" aria-hidden="true">
+          <span className="loading-ring" />
+          <img className="loading-logo loading-logo-light" src="/brand/miu-logo-color.webp" alt="" />
+          <img className="loading-logo loading-logo-dark" src="/brand/miu-logo-white.png" alt="" />
         </div>
-        <span className="loading-spinner" aria-hidden="true" />
-        <p className="loading-label">{label}</p>
+        <div className="loading-copy">
+          <strong className="loading-title">{title}</strong>
+          <p className="loading-label">{label}</p>
+        </div>
       </div>
     </div>
   );

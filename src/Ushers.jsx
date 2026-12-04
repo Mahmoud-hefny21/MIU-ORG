@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Camera, CameraOff, CheckCircle2, Clock3, MapPin, ScanLine, Search, Upload, UserRound } from 'lucide-react';
 import { api, date, windowLabel } from './api.js';
+import { decodeMiuCircleCode } from './circle-decoder.js';
 import { ErrorNote, Section } from './components.jsx';
 import './ushers.css';
 
@@ -108,11 +109,11 @@ export function Arrival({ submit }) {
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
           ctx.drawImage(video, 0, 0, w, h);
           const frame = ctx.getImageData(0, 0, w, h);
-          const result = readQr(frame.data, w, h, { inversionAttempts: 'dontInvert' });
-          if (result?.data) {
+          const decoded = decodeMiuCircleCode(frame.data, w, h) || readQr(frame.data, w, h, { inversionAttempts: 'dontInvert' })?.data;
+          if (decoded) {
             stopCamera();
-            setCode(result.data);
-            inspectCode(result.data);
+            setCode(decoded);
+            inspectCode(decoded);
             return;
           }
         }
@@ -156,11 +157,11 @@ export function Arrival({ submit }) {
       const context = canvas.getContext('2d', { willReadFrequently: true });
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const result = readQr(pixels.data, pixels.width, pixels.height);
-      if (!result?.data) throw new Error();
+      const decoded = decodeMiuCircleCode(pixels.data, pixels.width, pixels.height) || readQr(pixels.data, pixels.width, pixels.height)?.data;
+      if (!decoded) throw new Error();
       if (version === scanVersion.current) {
-        setCode(result.data);
-        inspectCode(result.data);
+        setCode(decoded);
+        inspectCode(decoded);
       }
     } catch {
       if (version === scanVersion.current) setScanError('QR code could not be read. Try another photo or enter the manual code.');
@@ -274,8 +275,8 @@ export function Arrival({ submit }) {
       )}
 
       <div className="code-lookup-row">
-        <label>Verification code
-          <input name="code" value={code} onChange={event => {
+        <label>Verification code or ticket number (e.g. A001)
+          <input name="code" placeholder="A001" value={code} onChange={event => {
             scanVersion.current++;
             setScanning(false);
             setScanError('');

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { tokenToCodeHex } from './qr.js';
 
 export const services = {
   registrar: { name: 'Registrar', role: 'applicant', prefix: 'R', description: 'Complete your registration and submit your documents.', location: 'Registrar Office' },
@@ -214,8 +215,26 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
   return ticket;
 }
 
+function findTicketByCode(state, rawCode, day = null) {
+  const normalized = String(rawCode || '').trim().toLowerCase();
+  if (!normalized) return null;
+  const pool = day ? state.tickets.filter(item => item.day === day) : state.tickets;
+  // 1. Exact full token match
+  const byToken = pool.find(item => item.token?.toLowerCase() === normalized);
+  if (byToken) return byToken;
+  // 2. 12-hex circular MIU code match
+  if (/^[a-f0-9]{12}$/.test(normalized)) {
+    const byCircle = pool.find(item => item.token && tokenToCodeHex(item.token) === normalized);
+    if (byCircle) return byCircle;
+  }
+  // 3. Manual booking label match (e.g., A001, R001, F001) — prefer today's active/latest ticket
+  const labelMatches = pool.filter(item => item.label?.toLowerCase() === normalized);
+  if (!labelMatches.length) return null;
+  return labelMatches.find(item => item.status !== 'replaced') || labelMatches.at(-1);
+}
+
 export function lookupTicket(state, token, clock = cairoNow(), accounts = []) {
-  const ticket = state.tickets.find(item => item.token === token);
+  const ticket = findTicketByCode(state, token, clock.day) || findTicketByCode(state, token);
   requireCondition(ticket, 'No MIU Smart Queue booking matched this QR code.', 404);
   const account = accounts.find(item => item.id === ticket.accountId);
   const isToday = ticket.day === clock.day;
@@ -243,7 +262,7 @@ export function lookupTicket(state, token, clock = cairoNow(), accounts = []) {
 }
 
 export function checkIn(state, token, note, clock = cairoNow(), { admitLate = false, timestamp = Date.now() } = {}) {
-  const ticket = state.tickets.find(item => item.token === token && item.day === clock.day);
+  const ticket = findTicketByCode(state, token, clock.day);
   requireCondition(ticket, 'No ticket for today matched this code.', 404);
   requireCondition(ticket.status !== 'replaced', 'This ticket was replaced by a newer reservation and cannot be used for check-in.', 409);
   requireCondition(ticket.status === 'booked', 'This ticket has already been checked in.', 409);

@@ -124,7 +124,7 @@ function Overview() {
     </header>
     <ErrorNote message={error} />
     {error && <button className="text-button" type="button" onClick={reload}><RefreshCw size={16} aria-hidden="true" /> Refresh overview</button>}
-    {!day && !error && <LoadingScreen compact label="Loading overview…" />}
+    {!day && !error && <LoadingScreen label="Loading your page…" />}
     {day && <>
       <Stats className="dashboard-summary" items={[[ 'Reservations', day.total ], [ 'Booked', day.booked ],
         [ 'Waiting', day.waiting ], [ 'Now serving', day.called ], [ 'Completed', day.completed ]]} />
