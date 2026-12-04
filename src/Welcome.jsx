@@ -38,6 +38,7 @@ export function SignIn({ config, onLogin, theme }) {
       if (!active) return;
       google.initialize({
         client_id: config.googleClientId, hd: 'miuegypt.edu.eg',
+        use_fedcm_for_button: true,
         callback: ({ credential }) => {
           if (active) authenticate('/session/google', { credential });
         },
