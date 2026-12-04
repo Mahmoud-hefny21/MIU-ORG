@@ -1,11 +1,19 @@
 import { useState } from 'react';
 import { api, date } from './api.js';
-import { ErrorNote, useData } from './components.jsx';
+import { ErrorNote, ReportExport, useData } from './components.jsx';
 import { Arrival } from './Ushers.jsx';
 import Registrar from './Registrar.jsx';
 import Queues from './Queues.jsx';
 
 const titles = { arrivals: 'Arrival verification', handoff: 'Registrar handoffs', queues: 'Service queues' };
+const exportScopeNames = {
+  outside: 'Arrival Verification',
+  inside_007: 'Registrar · Room 007',
+  inside_oob: 'Registrar · Room OOB',
+  registrar: 'Registrar',
+  advising_staff: 'Academic Advising',
+  finance_staff: 'Tuition Payment',
+};
 
 export default function Operations({ user, view, embedded = false }) {
   const { data, error, reload } = useData('/operations', 10000);
@@ -32,5 +40,15 @@ export default function Operations({ user, view, embedded = false }) {
       <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}>Handoffs</a>
     </nav>}
     {view === 'queues' && data && <Queues queues={data.queues} canConfigure={user.role === 'admin'} canCall={user.role !== 'admin'} submit={submit} />}
+    {!embedded && exportScopeNames[user.role] && (
+      <div className="section">
+        <h2>Excel report</h2>
+        <ReportExport
+          endpoint="/operations/reservations.xlsx"
+          title={`Download ${exportScopeNames[user.role]} Excel`}
+          subtitle={`Includes only ${exportScopeNames[user.role]} records for your selected date period.`}
+        />
+      </div>
+    )}
   </section>;
 }

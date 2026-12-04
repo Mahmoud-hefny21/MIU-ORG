@@ -128,6 +128,15 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     const qr = '/tickets/' + ticket.id + '/qr';
     assert.equal((await request(qr, 'GET', student)).status, 404);
     assert.equal((await request(qr, 'GET', applicant)).headers.get('content-type'), 'image/png');
+    assert.equal((await request('/operations/lookup', 'POST', applicant, { code: ticket.token })).status, 403);
+    const lookupRes = await request('/operations/lookup', 'POST', usher, { code: ticket.token });
+    assert.equal(lookupRes.status, 200);
+    const lookedUp = await lookupRes.json();
+    assert.equal(lookedUp.label, ticket.label);
+    assert.equal(lookedUp.room, 'Room 007');
+    assert.equal(lookedUp.education, 'British');
+    assert.equal(lookedUp.status, 'booked');
+    assert.equal((await request('/operations/lookup', 'POST', admin, { code: 'non-existent-qr' })).status, 404);
     const verify = { code: ticket.token, note: 'Test arrival' };
     assert.equal((await request('/operations/check-in', 'POST', applicant, verify)).status, 403);
     assert.equal((await request('/operations/check-in', 'POST', usher, verify)).status, 200);

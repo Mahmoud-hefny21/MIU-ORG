@@ -1,27 +1,148 @@
-import { useRef, useState } from 'react';
-import { ScanLine } from 'lucide-react';
-import { windowLabel } from './api.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Camera, CameraOff, CheckCircle2, Clock3, MapPin, ScanLine, Search, Upload, UserRound } from 'lucide-react';
+import { api, date, windowLabel } from './api.js';
 import { ErrorNote, Section } from './components.jsx';
 import './ushers.css';
+
+const statusLabels = {
+  booked: 'Confirmed',
+  checked_in: 'Checked in',
+  called: 'Now serving',
+  completed: 'Completed',
+  replaced: 'Replaced',
+};
+
+const roleNames = {
+  applicant: 'Accepted Applicant',
+  student: 'MIU Student',
+};
+
+const checkInClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Cairo',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+});
 
 export function Arrival({ submit }) {
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
   const [scanError, setScanError] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [verified, setVerified] = useState(null);
   const [lateCandidate, setLateCandidate] = useState(null);
-  const scanVersion = useRef(0);
 
-  async function scan(event) {
+  const scanVersion = useRef(0);
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const rafRef = useRef(0);
+  const canvasRef = useRef(null);
+
+  const stopCamera = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => () => stopCamera(), [stopCamera]);
+
+  const inspectCode = useCallback(async rawCode => {
+    const trimmed = rawCode.trim();
+    if (!trimmed) return;
+    setLookingUp(true);
+    setScanError('');
+    setVerified(null);
+    setLateCandidate(null);
+    try {
+      const ticket = await api('/operations/lookup', 'POST', { code: trimmed });
+      setPreview(ticket);
+    } catch (error) {
+      setPreview(null);
+      setScanError(error.message);
+    } finally {
+      setLookingUp(false);
+    }
+  }, []);
+
+  async function startCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setScanError('Live camera is not supported in this browser. Use Upload QR photo or enter the manual code.');
+      return;
+    }
+    setScanError('');
+    setVerified(null);
+    setLateCandidate(null);
+    setPreview(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      const { default: readQr } = await import('jsqr');
+      let lastScan = 0;
+
+      const tick = now => {
+        if (!streamRef.current) return;
+        const video = videoRef.current;
+        if (video && video.readyState >= 2 && video.videoWidth > 0 && now - lastScan >= 120) {
+          lastScan = now;
+          const canvas = canvasRef.current || (canvasRef.current = document.createElement('canvas'));
+          const ratio = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+          const w = Math.round(video.videoWidth * ratio);
+          const h = Math.round(video.videoHeight * ratio);
+          if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(video, 0, 0, w, h);
+          const frame = ctx.getImageData(0, 0, w, h);
+          const result = readQr(frame.data, w, h, { inversionAttempts: 'dontInvert' });
+          if (result?.data) {
+            stopCamera();
+            setCode(result.data);
+            inspectCode(result.data);
+            return;
+          }
+        }
+        rafRef.current = requestAnimationFrame(tick);
+      };
+
+      // Wait a tick for <video> to mount, then attach stream
+      requestAnimationFrame(() => {
+        if (videoRef.current && streamRef.current) {
+          videoRef.current.srcObject = streamRef.current;
+          videoRef.current.play().catch(() => {});
+          rafRef.current = requestAnimationFrame(tick);
+        }
+      });
+    } catch {
+      stopCamera();
+      setScanError('Could not access camera. Allow camera permission in your browser or upload a QR photo.');
+    }
+  }
+
+  async function scanPhoto(event) {
     const photo = event.target.files?.[0];
     if (!photo) return;
+    stopCamera();
     const version = ++scanVersion.current;
     event.target.value = '';
     setCode('');
     setVerified(null);
     setLateCandidate(null);
+    setPreview(null);
     setScanError('');
     setScanning(true);
     let image;
@@ -37,7 +158,10 @@ export function Arrival({ submit }) {
       const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
       const result = readQr(pixels.data, pixels.width, pixels.height);
       if (!result?.data) throw new Error();
-      if (version === scanVersion.current) setCode(result.data);
+      if (version === scanVersion.current) {
+        setCode(result.data);
+        inspectCode(result.data);
+      }
     } catch {
       if (version === scanVersion.current) setScanError('QR code could not be read. Try another photo or enter the manual code.');
     } finally {
@@ -51,7 +175,11 @@ export function Arrival({ submit }) {
     setBusy(true);
     setVerified(null);
     setScanError('');
-    const payload = { code: lateCandidate && admitLate ? lateCandidate.code : code, note: lateCandidate && admitLate ? lateCandidate.note : note, admitLate };
+    const payload = {
+      code: lateCandidate && admitLate ? lateCandidate.code : code,
+      note: lateCandidate && admitLate ? lateCandidate.note : note,
+      admitLate,
+    };
     const result = await submit('/operations/check-in', 'POST', payload, {
       onError(error) {
         if (error.code === 'LATE_ARRIVAL' && error.ticket) {
@@ -66,29 +194,111 @@ export function Arrival({ submit }) {
     if (result) {
       setVerified(result);
       setLateCandidate(null);
+      setPreview(null);
       setCode('');
       setNote('');
     }
   }
+
+  const canDirectCheckIn = preview && preview.isToday && preview.status === 'booked' && !preview.isLate;
+  const needsLateAdmission = preview && preview.isToday && preview.status === 'booked' && preview.isLate;
+  const blockedReason = preview && (
+    preview.status === 'replaced'
+      ? 'This QR was replaced by a newer reservation and cannot check in.'
+      : preview.status !== 'booked'
+        ? `This ticket is already marked ${statusLabels[preview.status] || preview.status}${preview.checkedInAt ? ` (checked in at ${checkInClock.format(new Date(preview.checkedInAt))})` : ''}.`
+        : !preview.isToday
+          ? `This booking is for ${date(preview.day)}, not today.`
+          : ''
+  );
 
   return <Section title="Verify a ticket">
     <form className="panel stack usher-form" onSubmit={event => {
       event.preventDefault();
       verifyCheckIn({ admitLate: false });
     }}>
-      <label className="scan"><ScanLine size={20} /> Scan a QR photo<input type="file" accept="image/*" capture="environment" onChange={scan} disabled={busy} /></label>
+      <div className="scanner-toolbar">
+        <button
+          type="button"
+          className={cameraOpen ? 'button secondary' : 'button primary'}
+          disabled={busy || scanning}
+          onClick={cameraOpen ? stopCamera : startCamera}
+        >
+          {cameraOpen ? <><CameraOff size={18} /> Stop camera</> : <><Camera size={18} /> Open live camera</>}
+        </button>
+        <label className="button secondary scan-upload-btn">
+          <Upload size={17} /> Upload QR photo
+          <input type="file" accept="image/*" capture="environment" onChange={scanPhoto} disabled={busy} />
+        </label>
+      </div>
+
+      {cameraOpen && (
+        <div className="camera-stage" aria-label="Live QR camera scanner">
+          <video ref={videoRef} playsInline muted autoPlay />
+          <div className="camera-reticle" aria-hidden="true" />
+          <p className="camera-hint"><ScanLine size={15} /> Point camera at any MIU Smart Queue QR code</p>
+        </div>
+      )}
+
       <ErrorNote message={scanError} />
-      <label>Verification code<input name="code" value={code} onChange={event => {
-        scanVersion.current++;
-        setScanning(false);
-        setScanError('');
-        setVerified(null);
-        setLateCandidate(null);
-        setCode(event.target.value);
-      }} required autoComplete="off" disabled={busy} /></label>
+      {lookingUp && <p role="status">Reading ticket details…</p>}
+
+      {preview && (
+        <article className={`scanned-ticket-card ${blockedReason ? 'is-blocked' : needsLateAdmission ? 'is-late' : 'is-valid'}`}>
+          <header className="scanned-ticket-head">
+            <div>
+              <span className="scanned-ticket-label">{preview.label}</span>
+              <strong>{preview.name}</strong>
+              <span className="muted">
+                <UserRound size={14} /> {roleNames[preview.role] || 'MIU User'}{preview.contact ? ` · ${preview.contact}` : ''}
+              </span>
+            </div>
+            <span className="pill">{needsLateAdmission ? 'Late arrival' : statusLabels[preview.status] || preview.status}</span>
+          </header>
+          <dl className="scanned-ticket-meta">
+            <div><dt>Service</dt><dd>{preview.serviceName}</dd></div>
+            <div><dt>Location</dt><dd><MapPin size={14} /> {preview.room}</dd></div>
+            <div><dt>Window</dt><dd><Clock3 size={14} /> {date(preview.day)} · {windowLabel(preview.start, preview.end)}</dd></div>
+            {preview.education && <div><dt>System</dt><dd>{preview.education}</dd></div>}
+          </dl>
+          {blockedReason && <p className="error" role="alert">{blockedReason}</p>}
+          {needsLateAdmission && (
+            <div className="late-arrival-actions">
+              <button type="button" className="button primary" disabled={busy} onClick={() => verifyCheckIn({ admitLate: true })}>
+                {busy ? 'Admitting…' : 'Admit late arrival'}
+              </button>
+              <button type="button" className="button secondary" disabled={busy} onClick={() => setPreview(null)}>Dismiss</button>
+            </div>
+          )}
+        </article>
+      )}
+
+      <div className="code-lookup-row">
+        <label>Verification code
+          <input name="code" value={code} onChange={event => {
+            scanVersion.current++;
+            setScanning(false);
+            setScanError('');
+            setVerified(null);
+            setLateCandidate(null);
+            setPreview(null);
+            setCode(event.target.value);
+          }} required autoComplete="off" disabled={busy} />
+        </label>
+        <button type="button" className="button secondary code-lookup-btn" disabled={!code.trim() || lookingUp || busy} onClick={() => inspectCode(code)}>
+          <Search size={16} /> Check QR
+        </button>
+      </div>
+
       <label>Arrival notes<textarea name="note" value={note} onChange={event => setNote(event.target.value)} maxLength="300" rows="3" disabled={busy} /></label>
-      <button className="button primary" disabled={busy || scanning}>{busy ? 'Verifying…' : scanning ? 'Reading QR…' : 'Verify arrival'}</button>
-      {lateCandidate && (
+
+      {!needsLateAdmission && !blockedReason && (
+        <button className="button primary" disabled={busy || scanning}>
+          {busy ? 'Verifying…' : scanning ? 'Reading QR…' : canDirectCheckIn ? `Confirm check-in · ${preview.label}` : 'Verify arrival'}
+        </button>
+      )}
+
+      {lateCandidate && !preview && (
         <div className="late-arrival-box" role="alert">
           <strong>Late arrival · {lateCandidate.ticket.label}</strong>
           <p>{lateCandidate.ticket.name} · {lateCandidate.ticket.room} · {windowLabel(lateCandidate.ticket.start, lateCandidate.ticket.end)}</p>
@@ -101,9 +311,10 @@ export function Arrival({ submit }) {
           </div>
         </div>
       )}
+
       {verified && (
         <p className="pill" role="status">
-          {verified.label} · {verified.name} · {verified.room} · {verified.admittedLate ? 'Admitted late' : 'Checked in'}
+          <CheckCircle2 size={16} /> {verified.label} · {verified.name} · {verified.room} · {verified.admittedLate ? 'Admitted late' : 'Checked in'}
         </p>
       )}
     </form>

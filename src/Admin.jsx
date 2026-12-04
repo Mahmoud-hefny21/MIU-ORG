@@ -1,13 +1,19 @@
 import { useState } from 'react';
-import { ChartNoAxesColumn, ClipboardCheck, Download, LayoutList, RefreshCw, ScanLine, UsersRound } from 'lucide-react';
-import { api, date, downloadExcel } from './api.js';
-import { ErrorNote, Section, useData } from './components.jsx';
+import { ChartNoAxesColumn, ClipboardCheck, FileSpreadsheet, LayoutList, RefreshCw, ScanLine, UsersRound } from 'lucide-react';
+import { api, date } from './api.js';
+import { ErrorNote, ReportExport, Section, useData } from './components.jsx';
 import Operations from './Operations.jsx';
 import { roleLabels as roles } from './role-labels.js';
 import './admin.css';
 
-const pages = { overview: [ChartNoAxesColumn, 'Overview'], accounts: [UsersRound, 'Accounts & roles'],
-  queues: [LayoutList, 'Service queues'], arrivals: [ScanLine, 'Arrivals'], handoff: [ClipboardCheck, 'Handoffs'] };
+const pages = {
+  overview: [ChartNoAxesColumn, 'Overview'],
+  accounts: [UsersRound, 'Accounts & roles'],
+  queues: [LayoutList, 'Service queues'],
+  arrivals: [ScanLine, 'Arrivals'],
+  handoff: [ClipboardCheck, 'Handoffs'],
+  reports: [FileSpreadsheet, 'Reports'],
+};
 
 function AccountForm({ save, busy }) {
   const [role, setRole] = useState('student');
@@ -99,18 +105,9 @@ function Stats({ items, className = '' }) {
 function Overview() {
   const { data, error, reload } = useData('/admin/overview', 10000);
   const [selectedDate, setSelectedDate] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState('');
   const day = data?.days.find(day => day.day === selectedDate) || data?.days[0];
   const completed = data?.history.completed || 0;
   const total = data?.history.total || 0;
-  async function exportReservations() {
-    setExporting(true);
-    setExportError('');
-    try { await downloadExcel('/admin/reservations.xlsx'); }
-    catch (error) { setExportError(error.message); }
-    finally { setExporting(false); }
-  }
 
   return <section className="admin-content dashboard-overview">
     <header className="dashboard-header panel">
@@ -121,12 +118,8 @@ function Overview() {
             {data.days.map(({ day }, index) => <option key={day} value={day}>{index === 0 ? 'Today' : 'Tomorrow'} · {date(day)}</option>)}
           </select>
         </label>}
-        <button className="button secondary dashboard-export" type="button" disabled={exporting} onClick={exportReservations}>
-          <Download size={17} aria-hidden="true" /> {exporting ? 'Preparing Excel…' : 'Download past reservations'}
-        </button>
       </div>
     </header>
-    <ErrorNote message={exportError} />
     <ErrorNote message={error} />
     {error && <button className="text-button" type="button" onClick={reload}><RefreshCw size={16} aria-hidden="true" /> Refresh overview</button>}
     {!day && !error && <p role="status">Loading overview…</p>}
@@ -156,6 +149,19 @@ function Overview() {
   </section>;
 }
 
+function Reports() {
+  return <section className="admin-content">
+    <header className="dashboard-header panel">
+      <h1>Excel reports</h1>
+    </header>
+    <ReportExport
+      endpoint="/admin/reservations.xlsx"
+      title="Download reservations Excel (All services)"
+      subtitle="Administrator export includes all services, rooms, and full student/applicant details for the chosen period."
+    />
+  </section>;
+}
+
 export default function Admin({ user, view }) {
   return <div className="admin-workspace">
     <nav className="admin-navigation" aria-label="Administration">
@@ -166,6 +172,6 @@ export default function Admin({ user, view }) {
         </a>
       ))}
     </nav>
-    {view === 'overview' ? <Overview /> : view === 'accounts' ? <Accounts /> : <Operations user={user} view={view} embedded />}
+    {view === 'overview' ? <Overview /> : view === 'accounts' ? <Accounts /> : view === 'reports' ? <Reports /> : <Operations user={user} view={view} embedded />}
   </div>;
 }

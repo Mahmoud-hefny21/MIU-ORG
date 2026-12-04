@@ -15,7 +15,7 @@ const staffPages = {
   registrar: ['queues', 'handoff'],
   advising_staff: ['queues'],
   finance_staff: ['queues'],
-  admin: ['overview', 'accounts', 'queues', 'arrivals', 'handoff'],
+  admin: ['overview', 'accounts', 'queues', 'arrivals', 'handoff', 'reports'],
 };
 
 export function homeFor(role) {

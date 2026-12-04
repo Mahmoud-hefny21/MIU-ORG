@@ -9,7 +9,8 @@ import { mountAdmin } from './admin.js';
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
-import { availability, bookingDays, cairoNow, callNext, checkIn, dayBookingState, initialState, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
+import { createReservationReport, parseReportPeriod, reportScopeForRole } from './reservation-report.js';
+import { availability, bookingDays, cairoNow, callNext, checkIn, dayBookingState, initialState, lookupTicket, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
 
 export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
   const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
@@ -154,11 +155,30 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     res.type('png').send(await renderTicketQr(ticket.token));
   });
   api.get('/push', (req, res) => res.json({ alias: req.user.testRole ? null : push.alias(req.user.id) }));
+  api.post('/operations/lookup', requireRole('outside', 'admin'), async (req, res) => {
+    const { code } = req.body;
+    requireCondition(typeof code === 'string' && code.trim().length > 0, 'Enter or scan a valid QR code.');
+    const [state, accounts] = await Promise.all([req.queueStore.read(), req.accountAuth.accounts()]);
+    res.json(lookupTicket(state, code.trim().toLowerCase(), queueClock(), accounts));
+  });
   api.post('/operations/check-in', requireRole('outside', 'admin'), async (req, res) => {
     const { code, note = '', admitLate = false } = req.body;
     requireCondition(typeof code === 'string' && typeof note === 'string' && note.length <= 300, 'Enter a valid ticket code and note.');
     const ticket = await req.queueStore.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock(), { admitLate: Boolean(admitLate) }));
     res.json({ label: ticket.label, name: ticket.name, room: ticket.room, checkedInAt: ticket.checkedInAt, admittedLate: Boolean(ticket.admittedLate) });
+  });
+  api.get('/operations/reservations.xlsx', requireRole('outside', ...handoffRoles, 'advising_staff', 'finance_staff'), async (req, res) => {
+    const scope = reportScopeForRole(req.user.role);
+    requireCondition(scope, 'Report unavailable for this role.', 403);
+    const { day } = queueClock();
+    const { from, to } = parseReportPeriod(req.query);
+    const [{ tickets }, accounts] = await Promise.all([req.queueStore.read(), req.accountAuth.accounts()]);
+    const file = await createReservationReport(tickets, day, Boolean(req.user.testRole), accounts, { from, to, scope });
+    const prefix = req.user.testRole ? 'miu-test' : 'miu';
+    const rangeTag = from || to ? `${from || 'start'}-to-${to || day}` : day;
+    res.attachment(`${prefix}-${scope.id}-reservations-${rangeTag}.xlsx`)
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .send(Buffer.from(file));
   });
   api.get('/operations', requireRole('outside', ...handoffRoles, 'advising_staff', 'finance_staff'), async (req, res) => {
     const state = await req.queueStore.read();

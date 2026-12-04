@@ -1,6 +1,6 @@
 import { roles } from './auth.js';
 import { availability, bookingDays, rooms, services } from './queue.js';
-import { createReservationReport } from './reservation-report.js';
+import { createReservationReport, parseReportPeriod, reportScopeForRole } from './reservation-report.js';
 
 export function mountAdmin(api, { queueClock, requireRole }) {
   api.get('/admin/accounts', requireRole('admin'), async (req, res) => res.json(await req.accountAuth.accounts()));
@@ -15,10 +15,13 @@ export function mountAdmin(api, { queueClock, requireRole }) {
   });
   api.get('/admin/reservations.xlsx', requireRole('admin'), async (req, res) => {
     const { day } = queueClock();
-    const { tickets } = await req.queueStore.read();
-    const file = await createReservationReport(tickets, day, Boolean(req.user.testRole));
+    const { from, to } = parseReportPeriod(req.query);
+    const scope = reportScopeForRole('admin');
+    const [{ tickets }, accounts] = await Promise.all([req.queueStore.read(), req.accountAuth.accounts()]);
+    const file = await createReservationReport(tickets, day, Boolean(req.user.testRole), accounts, { from, to, scope });
     const prefix = req.user.testRole ? 'miu-test' : 'miu';
-    res.attachment(`${prefix}-past-reservations-${day}.xlsx`)
+    const rangeTag = from || to ? `${from || 'start'}-to-${to || day}` : day;
+    res.attachment(`${prefix}-past-reservations-${rangeTag}.xlsx`)
       .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       .send(Buffer.from(file));
   });

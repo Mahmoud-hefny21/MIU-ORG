@@ -185,6 +185,34 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
   return ticket;
 }
 
+export function lookupTicket(state, token, clock = cairoNow(), accounts = []) {
+  const ticket = state.tickets.find(item => item.token === token);
+  requireCondition(ticket, 'No MIU Smart Queue booking matched this QR code.', 404);
+  const account = accounts.find(item => item.id === ticket.accountId);
+  const isToday = ticket.day === clock.day;
+  const isLate = isToday && clock.minute >= minutes(ticket.end);
+  return {
+    id: ticket.id,
+    label: ticket.label,
+    name: ticket.name,
+    role: account?.role || services[ticket.service]?.role || null,
+    contact: account?.email || account?.username || null,
+    service: ticket.service,
+    serviceName: services[ticket.service]?.name || ticket.service,
+    day: ticket.day,
+    start: ticket.start,
+    end: ticket.end,
+    room: ticket.room,
+    education: ticket.education,
+    status: ticket.status,
+    isToday,
+    isLate,
+    checkedInAt: ticket.checkedInAt || null,
+    admittedLate: Boolean(ticket.admittedLate),
+    replacedAt: ticket.replacedAt || null,
+  };
+}
+
 export function checkIn(state, token, note, clock = cairoNow(), { admitLate = false, timestamp = Date.now() } = {}) {
   const ticket = state.tickets.find(item => item.token === token && item.day === clock.day);
   requireCondition(ticket, 'No ticket for today matched this code.', 404);
