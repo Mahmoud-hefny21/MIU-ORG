@@ -25,3 +25,23 @@ Azure is the working interpretation of “Azura”. Express can use a TLS-enable
 ## Local API boundaries
 
 `/api/session` handles authentication and current identity. `/api/services` exposes only services available to the current account and accepts reservations with an idempotency key. `/api/tickets` scopes ticket details and QR images to their owner. `/api/operations` exposes the actions and data assigned to the signed-in staff role. `/api/push` exposes that user's opaque OneSignal alias.
+
+## Admissions upgrade
+
+| Gate | Work and dependencies | Evidence required |
+| --- | --- | --- |
+| 0 | Trace customer and operator paths, inspect both adapters, establish fixture baseline, resolve numbering and legacy role policy | Audit, requirements matrix, desktop and mobile captures |
+| 1 | Layer verified student memberships and seasons onto existing sessions. Centralize scope and lifecycle authorization. Preserve audit history. | Tests for promotion, removal, reinstatement, conflicts and role isolation |
+| 2 | Extend lifecycle with an ExcelJS preview and revision-checked confirmation, directory and history | Import replay, identifier fidelity and report verification |
+| 3 | Add schedule and batch exceptions, task definitions and draft/publication, attendance sources, correction review, task grants and Excel export | Verify date uniqueness, revision conflicts, mobile editing and permission expiry |
+| 4 | Extend existing arrival and room views with scoped handoff fields, preparation and atomic file claim | Outside-to-room-to-staff workflow and claim race |
+| 5 | Add service configuration, connected walk-in check-in, staff-owned claims, skip/return and transfers | Independent booking regression, numbering agreement and failed-transfer rollback |
+| 6 | Extend scheduling for events. Add scoped announcements, deduplicated notifications and WhatsApp copy | Recipient checks and attendance deduplication |
+| 7 | Build team and office views with existing workspace components, scoped reporting and after captures | Role access, accessibility and desktop/mobile review |
+| 8 | Verify nonproduction SQL adapters, browsers, performance, concurrency and documentation | Full regression and explicit release gaps |
+
+### Migration and release
+
+Membership uses a backward-compatible namespace in the existing transactional state during the first gate. Missing data means no membership. Current account IDs and sessions remain authoritative. Existing SQL adapters commit or roll back the namespace with queue data. Keep the original SQL payload and account tables backed up before rollout. Reverting to an earlier application version leaves the additive data readable by the upgraded version after redeployment.
+
+Owner decision: Configure room ranges, optional prefixes and reset rules through Admin and Admissions Office. Keep existing numbering where no rule is present. The transactional queue allocator remains the only source for reservation, walk-in and transfer numbers. At cutover, convert or disable mapped legacy accounts and require published assignments. The implementation adds Operations and configuration controls without enabling cutover or setting numbering in any deployed environment.

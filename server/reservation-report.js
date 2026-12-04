@@ -1,9 +1,12 @@
 import { rooms, services } from './queue.js';
+import { canStaffServe, serviceCatalog } from './service-catalog.js';
+import { addStyledWorksheet, addTable, BRAND_COLOR, cellBorder, createReportWorkbook, excelDate, FONT_NAME, MUTED_COLOR, ZEBRA_FILL } from './excel-template.js';
 
 const statusLabels = {
   booked: 'Booked',
   checked_in: 'Checked in',
   called: 'Called',
+  skipped: 'Skipped temporarily',
   completed: 'Completed',
   replaced: 'Replaced',
 };
@@ -41,35 +44,6 @@ const STATUS_STYLES = {
   replaced: { fill: 'FFF3F4F6', font: 'FF4B5563' },
 };
 
-const FONT_NAME = 'Calibri';
-const BORDER_COLOR = 'FFE6D5D8';
-const HEADER_FILL = 'FFA71D2D';
-const ZEBRA_FILL = 'FFFDF6F5';
-const BLUSH_FILL = 'FFFBEFF0';
-const INK_COLOR = 'FF1B2340';
-const MUTED_COLOR = 'FF4A5170';
-const BRAND_COLOR = 'FF8E1B2C';
-
-const cellBorder = {
-  top: { style: 'thin', color: { argb: BORDER_COLOR } },
-  left: { style: 'thin', color: { argb: BORDER_COLOR } },
-  bottom: { style: 'thin', color: { argb: BORDER_COLOR } },
-  right: { style: 'thin', color: { argb: BORDER_COLOR } },
-};
-
-const headerBorder = {
-  top: { style: 'thin', color: { argb: 'FF7D1426' } },
-  left: { style: 'thin', color: { argb: 'FF8E1B2C' } },
-  bottom: { style: 'medium', color: { argb: 'FF6E1222' } },
-  right: { style: 'thin', color: { argb: 'FF8E1B2C' } },
-};
-
-function excelDate(day) {
-  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const date = new Date(day + 'T00:00:00Z');
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? date : null;
-}
-
 function excelTime(time) {
   if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
   const [hours, minutes] = time.split(':').map(Number);
@@ -98,46 +72,16 @@ function formatDurationLabel(daysFraction) {
   return `${seconds}s`;
 }
 
-function addTable(sheet, columns, rows, { alignments = [], colStyles = {}, highlightRows = new Set() } = {}) {
-  const header = sheet.addRow(columns);
-  header.height = 30;
-  header.eachCell((cell, colNumber) => {
-    const horizontal = alignments[colNumber - 1] || 'left';
-    cell.font = { name: FONT_NAME, size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.alignment = { vertical: 'middle', horizontal, indent: horizontal === 'left' ? 1 : 0, wrapText: true };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } };
-    cell.border = headerBorder;
-  });
-
-  rows.forEach((values, index) => {
-    const row = sheet.addRow(values);
-    const lines = values.reduce((count, value, column) => {
-      if (typeof value !== 'string') return count;
-      const colWidth = Math.max(10, (sheet.getColumn(column + 1).width || 16) - 4);
-      return Math.max(count, Math.ceil(value.length / colWidth));
-    }, 1);
-    row.height = Math.max(25, 22 + (lines - 1) * 16);
-
-    const isHighlighted = highlightRows.has(index);
-    const rowFill = isHighlighted ? BLUSH_FILL : index % 2 === 1 ? ZEBRA_FILL : 'FFFFFFFF';
-
-    row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      const horizontal = alignments[colNumber - 1] || 'left';
-      const custom = colStyles[colNumber];
-      cell.font = {
-        name: FONT_NAME,
-        size: 10.5,
-        bold: isHighlighted || Boolean(custom?.bold),
-        color: { argb: isHighlighted && colNumber === 2 ? BRAND_COLOR : custom?.color || INK_COLOR },
-      };
-      cell.alignment = { vertical: 'middle', horizontal, indent: horizontal === 'left' ? 1 : 0, wrapText: true };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowFill } };
-      cell.border = cellBorder;
-    });
-  });
-}
-
-export function reportScopeForRole(role) {
+export function reportScopeForRole(role, state, accountId) {
+  if (state) {
+    const standard = reportScopeForRole(role);
+    if (!standard) return null;
+    const entries = Object.entries(serviceCatalog(state));
+    const serviceKeys = entries.filter(([key, service]) => role === 'admin' || canStaffServe(role, key, service)).map(([key]) => key);
+    const allowedRooms = role !== 'admin' ? state.staffRooms?.[accountId] : null;
+    const filter = ticket => serviceKeys.includes(ticket.service) && (!allowedRooms || allowedRooms.includes(ticket.room));
+    return { ...standard, serviceKeys, allowedRooms, filter };
+  }
   switch (role) {
     case 'admin':
       return { id: 'all', label: 'All services (Administrator)', filter: () => true, serviceKeys: Object.keys(services), showRooms: true };
@@ -165,7 +109,7 @@ export function parseReportPeriod(query = {}) {
   return { from, to };
 }
 
-export async function createReservationReport(tickets, reportDay, testMode = false, accounts = [], { from = null, to = null, scope = reportScopeForRole('admin') } = {}) {
+export async function createReservationReport(tickets, reportDay, accounts = [], { from = null, to = null, scope = reportScopeForRole('admin'), catalog = services } = {}) {
   const accountById = new Map((accounts || []).map(account => [account.id, account]));
   const activeScope = scope || reportScopeForRole('admin');
   const hasCustomPeriod = Boolean(from || to);
@@ -187,16 +131,17 @@ export async function createReservationReport(tickets, reportDay, testMode = fal
       (a.ticket.start || '').localeCompare(b.ticket.start || '') ||
       (a.ticket.label || '').localeCompare(b.ticket.label || ''));
 
-  const totals = { completed: 0, booked: 0, checked_in: 0, called: 0, replaced: 0 };
+  const totals = { completed: 0, booked: 0, checked_in: 0, called: 0, skipped: 0, replaced: 0 };
   let lateAdmissions = 0;
   const durations = [];
-  const allowedServices = activeScope.serviceKeys.map(key => services[key]?.name).filter(Boolean);
+  const allowedServices = activeScope.serviceKeys.map(key => catalog[key]?.name).filter(Boolean);
   const byService = new Map(allowedServices.map(name => [name, { total: 0, completed: 0, replaced: 0, durations: [] }]));
-  const roomNames = [...new Set(Object.values(rooms))].filter(room => !activeScope.roomFilter || activeScope.roomFilter === room);
+  const roomNames = [...new Set(Object.values(rooms))].filter(room => (!activeScope.roomFilter || activeScope.roomFilter === room) &&
+    (!activeScope.allowedRooms || activeScope.allowedRooms.includes(room)));
   const byRoom = new Map(roomNames.map(room => [room, { total: 0, completed: 0 }]));
 
   const reservationRows = records.map(({ ticket, day }) => {
-    const service = services[ticket.service]?.name || 'Unknown service';
+    const service = catalog[ticket.service]?.name || 'Unknown service';
     const knownStatus = Object.hasOwn(totals, ticket.status);
     if (knownStatus) totals[ticket.status]++;
     if (ticket.admittedLate) lateAdmissions++;
@@ -218,7 +163,7 @@ export async function createReservationReport(tickets, reportDay, testMode = fal
     }
 
     const account = ticket.accountId ? accountById.get(ticket.accountId) : null;
-    const roleKey = account?.role || services[ticket.service]?.role;
+    const roleKey = account?.role || catalog[ticket.service]?.role;
     const accountType = accountTypeLabels[roleKey] || '—';
     const contact = account?.email || account?.username || '—';
 
@@ -246,20 +191,10 @@ export async function createReservationReport(tickets, reportDay, testMode = fal
   const completionRate = activeTotal > 0 ? totals.completed / activeTotal : 0;
   const averageDuration = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : null;
 
-  const { default: ExcelJS } = await import('exceljs');
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'MIU Smart Queue';
-  workbook.title = 'MIU Smart Queue — Past Reservations Report';
-  workbook.created = new Date();
-
-  const sheetOptions = {
-    views: [{ state: 'frozen', ySplit: 1, showGridLines: true }],
-    properties: { tabColor: { argb: HEADER_FILL } },
-    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
-  };
+  const workbook = await createReportWorkbook('MIU Smart Queue — Past Reservations Report');
 
   // ── Summary Sheet ──────────────────────────────────────────────────
-  const summary = workbook.addWorksheet('Summary', sheetOptions);
+  const summary = addStyledWorksheet(workbook, 'Summary');
   summary.columns = [
     { width: 30 },
     { width: 28 },
@@ -280,7 +215,7 @@ export async function createReservationReport(tickets, reportDay, testMode = fal
     ['Completion rate', activeTotal > 0 ? completionRate : '—', 'Completed reservations as a percentage of non-replaced reservations'],
     ['Average service duration', averageDuration ?? '—', 'Average time from ticket call to service completion (hh:mm:ss)'],
     ['Dashboard scope', activeScope.label, 'Role-scoped data included in this report'],
-    ['Data source', testMode ? 'Local test' : 'Live', 'Reservation data for the active session'],
+    ['Data source', 'Live', 'Reservation data for the active session'],
     ['Service duration format', 'Hours:minutes:seconds', 'Time from ticket call until staff call the next ticket or complete service. Blank if unrecorded.'],
   ];
 
@@ -347,7 +282,7 @@ export async function createReservationReport(tickets, reportDay, testMode = fal
   }
 
   // ── Reservations Detail Sheet ──────────────────────────────────────
-  const detail = workbook.addWorksheet('Reservations', sheetOptions);
+  const detail = addStyledWorksheet(workbook, 'Reservations');
   detail.columns = [
     { width: 15, style: { numFmt: 'yyyy-mm-dd' } },
     { width: 11, style: { numFmt: 'hh:mm' } },

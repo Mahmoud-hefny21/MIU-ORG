@@ -8,5 +8,6 @@ export const roleLabels = {
   advising_staff: 'Academic Advising Staff',
   finance_staff: 'Tuition Payment Staff',
   admin: 'Administrator',
+  admissions_office: 'Admissions Office',
   disabled: 'Disabled',
 };

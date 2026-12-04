@@ -1,3 +1,5 @@
+import { describeSavedMutation, showSavedToast } from './toast.js';
+
 async function request(path, method = 'GET', body) {
   try {
     return await fetch('/api' + path, {
@@ -34,7 +36,10 @@ async function readJson(response) {
 }
 
 export async function api(path, method = 'GET', body) {
-  return readJson(await request(path, method, body));
+  const result = await readJson(await request(path, method, body));
+  const toast = describeSavedMutation(path, method, body, result);
+  if (toast) showSavedToast(toast);
+  return result;
 }
 
 export async function downloadExcel(path) {

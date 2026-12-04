@@ -1,0 +1,33 @@
+﻿import assert from 'node:assert/strict';
+import test from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { admissionsFixture, fixtureDay } from '../scripts/admissions-test-fixture.js';
+
+test('admin booking controls, search, overview and timeline enforce role boundaries', async t => {
+  const fixture = await admissionsFixture();
+  t.after(() => fixture.close());
+  const admin = await fixture.login('admin');
+  const applicant = await fixture.login('applicant');
+  const request = (path, cookie, body, method) => fixture.request(path, { cookie, body, method });
+  assert.equal((await request('/admin/bookings', applicant)).status, 403);
+  assert.equal((await request('/admin/overview', applicant)).status, 403);
+  const control = { feature: 'onlineBookings', paused: true, expected: false, confirm: true };
+  assert.equal((await request('/admin/controls', applicant, control, 'PUT')).status, 403);
+  const body = { day: fixtureDay, start: '08:30', education: 'American', requestId: randomUUID() };
+  const booking = await request('/services/registrar/reservations', applicant, body);
+  assert.equal(booking.status, 201);
+  const { id } = await booking.json();
+  assert.equal((await request('/admin/controls', admin, control, 'PUT')).status, 200);
+  assert.equal((await request('/admin/controls', admin, control, 'PUT')).status, 409);
+  assert.equal((await request('/services/registrar/reservations', applicant, { ...body, requestId: randomUUID() })).status, 409);
+  assert.equal((await request('/services/registrar/reservations', applicant, body)).status, 201);
+  const listing = await (await request('/admin/bookings?q=' + id, admin)).json();
+  assert.equal(listing.total, 1);
+  assert.equal(listing.items[0].token, undefined);
+  const { events } = await (await request('/admin/bookings/' + id, admin)).json();
+  assert.equal(events[0].label, 'Booking created');
+  const overview = await (await request('/admin/overview', admin)).json();
+  assert.equal(overview.activity.at(-1).bookings, 1);
+  assert.equal(overview.today.averageWait, null);
+  assert.equal(typeof overview.health.readMs, 'number');
+});

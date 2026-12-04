@@ -4,6 +4,13 @@ import { readFile } from 'node:fs/promises';
 
 export function databaseSettings(env) {
   const provider = env.DATABASE_PROVIDER || 'local';
+  if (provider === 'neon') {
+    const postgresUrl = env.DATABASE_URL?.trim();
+    if (!postgresUrl || !/^postgres(?:ql)?:\/\//.test(postgresUrl)) {
+      throw new Error('Set DATABASE_URL to the Neon PostgreSQL connection string.');
+    }
+    return { postgresUrl };
+  }
   if (['azure-sql', 'sqlserver'].includes(provider)) {
     const azure = provider === 'azure-sql';
     const prefix = azure ? 'AZURE_SQL_' : 'SQLSERVER_';
@@ -42,8 +49,9 @@ export function databaseSettings(env) {
   return { mysqlUrl: url.href, sslCa };
 }
 
-export async function createStore(mode, { mysqlUrl, sslCa, sqlServer } = {}) {
+export async function createStore(mode, { mysqlUrl, sslCa, sqlServer, postgresUrl } = {}) {
   if (mode !== 'local') throw new Error('Set APP_MODE=local.');
+  if (postgresUrl) return (await import('./postgres.js')).createPostgresStore(postgresUrl);
   if (sqlServer) return (await import('./sql-server.js')).createSqlServerStore(sqlServer);
   if (!mysqlUrl) throw new Error('Configure a database connection.');
   const pool = mysql.createPool(sslCa ? { uri: mysqlUrl, ssl: { ca: await readFile(sslCa, 'utf8'), rejectUnauthorized: true, verifyIdentity: true } } : mysqlUrl);

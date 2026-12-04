@@ -4,7 +4,7 @@ import { requireCondition } from './queue.js';
 
 const google = new OAuth2Client();
 const domain = 'miuegypt.edu.eg';
-export const roles = ['applicant', 'student', 'outside', 'inside_007', 'inside_oob', 'registrar', 'advising_staff', 'finance_staff', 'admin'];
+export const roles = ['applicant', 'student', 'outside', 'inside_007', 'inside_oob', 'registrar', 'advising_staff', 'finance_staff', 'admissions_office', 'admin'];
 const universityRoles = roles.filter(role => role !== 'applicant');
 const miuEmail = /^[^@\s]+@miuegypt\.edu\.eg$/i;
 const placeholder = '00'.repeat(16) + ':' + '00'.repeat(64);
@@ -19,15 +19,13 @@ export function hashPassword(password) {
 export function publicUser(user) {
   return {
     id: user.id, name: user.display_name, role: user.role,
-    ...(user.canTestRoles && { canTestRoles: true, testRole: user.testRole }),
   };
 }
 
 const accountDetails = ({ id, username, email, display_name, role }) => ({ id, username, email, name: display_name, role });
 
-export function createAuth({ pool, googleClientId, secure, accounts: fixtureAccounts = [], localTestEmail }) {
+export function createAuth({ pool, googleClientId, secure, accounts: fixtureAccounts = [] }) {
   const sessions = new Map();
-  const localTestRoles = new Map();
   const cookie = { httpOnly: true, secure, sameSite: 'lax', path: '/' };
   const sessionKey = req => /(?:^|;\s*)miu_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   async function invalidate(id) {
@@ -36,19 +34,8 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
   }
   async function removeSession(key) {
     if (!key) return;
-    localTestRoles.delete(key);
     if (pool) await pool.execute('DELETE FROM queue_sessions WHERE token_hash = ?', [tokenHash(key)]);
     else sessions.delete(key);
-  }
-
-  function sessionUser(req, user, key) {
-    const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-    if (!localTestEmail || !loopback || !['localhost', '127.0.0.1'].includes(req.hostname) ||
-      user?.role !== 'admin' || user.email?.toLowerCase() !== localTestEmail || !user.google_subject) return user;
-    const test = localTestRoles.get(key);
-    const testRole = test && test.expires > Date.now() ? test.role : null;
-    if (test && !testRole) localTestRoles.delete(key);
-    return { ...user, role: testRole || user.role, canTestRoles: true, testRole };
   }
 
   return {
@@ -108,7 +95,7 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
       requireCondition(typeof username === 'string' && username.length <= 190 &&
         typeof password === 'string' && password.length <= 200, 'Invalid credentials.', 401);
       const rows = pool
-        ? (await pool.execute('SELECT * FROM queue_accounts WHERE username = ?', [username.trim()]))[0]
+        ? (await pool.execute('SELECT * FROM queue_accounts WHERE LOWER(username) = LOWER(?)', [username.trim()]))[0]
         : fixtureAccounts.filter(user => user.username === username.trim());
       const user = rows[0];
       const [salt, expected] = (user?.password_hash || placeholder).split(':');
@@ -130,7 +117,7 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
       requireCondition(claims?.email_verified === true && claims.hd === domain && miuEmail.test(email) &&
         email.length <= 190 && typeof claims.sub === 'string' && claims.sub.length > 0 && claims.sub.length <= 255,
         'Use your verified MIU university Google account.', 403);
-      const query = 'SELECT * FROM queue_accounts WHERE email = ?';
+      const query = 'SELECT * FROM queue_accounts WHERE LOWER(email) = LOWER(?)';
       let [[user]] = await pool.execute(query, [email]);
       if (!user) {
         const name = (typeof claims.name === 'string' ? claims.name.trim() : '') || email.split('@')[0];
@@ -173,7 +160,7 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
         const [rows] = await pool.execute(`SELECT a.id, a.display_name, a.role, a.email, a.google_subject FROM queue_sessions s
           JOIN queue_accounts a ON a.id = s.account_id AND a.role = s.role
           WHERE s.token_hash = ? AND s.expires_at > ?`, [tokenHash(key), Date.now()]);
-        return sessionUser(req, rows[0] || null, key);
+        return rows[0] || null;
       }
       const session = sessions.get(key);
       if (!session || session.expires <= Date.now()) {
@@ -182,17 +169,7 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
       }
       const user = fixtureAccounts.find(item => item.id === session.id && item.role === session.role);
       if (!user) sessions.delete(key);
-      return sessionUser(req, user || null, key);
-    },
-    async switchTestRole(req, role) {
-      const user = await this.read(req);
-      requireCondition(user?.canTestRoles, 'Local role testing is unavailable for this account.', 403);
-      requireCondition(role === null || roles.includes(role), 'Select a valid test role.');
-      const key = sessionKey(req);
-      for (const [token, test] of localTestRoles) if (test.expires <= Date.now()) localTestRoles.delete(token);
-      if (role === null) localTestRoles.delete(key);
-      else localTestRoles.set(key, { role, expires: Date.now() + sessionAge });
-      return publicUser({ ...user, role: role || 'admin', testRole: role });
+      return user || null;
     },
     async logout(req, res) {
       await removeSession(sessionKey(req));

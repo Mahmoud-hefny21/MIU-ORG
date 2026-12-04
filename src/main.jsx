@@ -1,16 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Download, Home, LayoutGrid, LogOut, Moon, Sun, Ticket } from 'lucide-react';
+import { ClipboardCheck, Download, Headphones, Home, LayoutGrid, LogOut, Moon, ScanLine, Sun, Ticket, UserRound, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
 import './styles.css';
 import { api } from './api.js';
 import { getPush } from './integrations.js';
-import { ErrorNote, LoadingScreen } from './components.jsx';
+import { ErrorNote, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
 import NotificationPrompt, { postponeNotifications, shouldOfferNotifications } from './NotificationPrompt.jsx';
 import { homeFor, Page, readRoute } from './routes.jsx';
-import { roleLabels } from './role-labels.js';
 
 function initialTheme() {
   try {
@@ -32,10 +31,16 @@ function App() {
   const [pushSdk, setPushSdk] = useState(null);
   const [offerPush, setOfferPush] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
-  const [switchingRole, setSwitchingRole] = useState(false);
   const [install, setInstall] = useState(null);
   const route = readRoute(window.location.pathname);
   const isCustomer = ['applicant', 'student'].includes(user?.role);
+  const isUsher = ['outside', 'inside_007', 'inside_oob'].includes(user?.role);
+  const hasCustomerNav = isCustomer || isUsher;
+  const usherRoleLink = user?.role === 'outside'
+    ? { href: '/staff/arrivals', label: 'Arrivals', Icon: ScanLine }
+    : isUsher
+      ? { href: '/staff/handoff', label: 'Handoffs', Icon: ClipboardCheck }
+      : null;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('miu-theme', theme); }
@@ -43,18 +48,27 @@ function App() {
   }, [theme]);
   useEffect(() => {
     let active = true;
-    Promise.all([api('/config'), api('/session')]).then(([config, session]) => {
-      if (!active) return;
-      const { user } = session;
-      const validSession = user === null || (typeof user?.name === 'string' && typeof user.role === 'string');
-      if (Array.isArray(config) || !validSession) {
-        throw new Error('The server returned an invalid startup response. Try again.');
-      }
-      setConfig(config);
-      setUser(user);
-      setReady(true);
-    }).catch(error => { if (active) setStartupError(error.message); });
-    return () => { active = false; };
+    let timer;
+    function load(retries = 2) {
+      Promise.all([api('/config'), api('/session')]).then(([config, session]) => {
+        if (!active) return;
+        const { user } = session;
+        const validSession = user === null || (typeof user?.name === 'string' && typeof user.role === 'string');
+        if (Array.isArray(config) || !validSession) {
+          throw new Error('The server returned an invalid startup response. Try again.');
+        }
+        setConfig(config);
+        setUser(user);
+        setReady(true);
+      }).catch(error => {
+        if (!active) return;
+        if (retries > 0 && (error.cause || [502, 503, 504].includes(error.status))) {
+          timer = setTimeout(() => load(retries - 1), 1200);
+        } else setStartupError(error.message);
+      });
+    }
+    load();
+    return () => { active = false; clearTimeout(timer); };
   }, [startupAttempt]);
   useEffect(() => {
     const canInstall = event => { event.preventDefault(); setInstall(event); };
@@ -68,7 +82,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!config?.pushAppId || !isCustomer || user?.testRole || !window.isSecureContext || !('Notification' in window)) return;
+    if (!config?.pushAppId || !isCustomer || !window.isSecureContext || !('Notification' in window)) return;
     let active = true;
     getPush(config.pushAppId).then(async sdk => {
       if (!active || !sdk.Notifications.isPushSupported()) return;
@@ -82,20 +96,7 @@ function App() {
     })
       .catch(error => { if (active) setNotice(error.message); });
     return () => { active = false; };
-  }, [config?.pushAppId, isCustomer, user?.testRole]);
-
-  async function switchTestRole(role) {
-    if (switchingRole) return;
-    setSwitchingRole(true);
-    setNotice('');
-    try {
-      const { user } = await api('/session/test-role', 'POST', { role });
-      window.location.replace(homeFor(user.role));
-    } catch (error) {
-      setNotice(error.message);
-      setSwitchingRole(false);
-    }
-  }
+  }, [config?.pushAppId, isCustomer]);
 
   async function enablePush() {
     if (pushBusy) return;
@@ -137,28 +138,37 @@ function App() {
       <div className="top-actions">
         {install && <button className="icon-button" aria-label="Install app" title="Install app" onClick={async () => { await install.prompt(); setInstall(null); }}><Download size={19} /></button>}
         <button className="icon-button" aria-label={'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>
-        {(isCustomer || user?.role === 'admin' || user?.canTestRoles) && <AccountMenu
+        {(hasCustomerNav || user?.role === 'admin') && <AccountMenu
           user={user} logout={logout} enablePush={pushSdk ? enablePush : null}
-          switchTestRole={user.canTestRoles ? switchTestRole : null} switchingRole={switchingRole}
         />}
-        {user && !isCustomer && user.role !== 'admin' && !user.canTestRoles && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>}
+        {user && !hasCustomerNav && user.role !== 'admin' && <button className="icon-button" aria-label="Sign out" title="Sign out" onClick={logout}><LogOut size={19} /></button>}
       </div>
     </div></header>
     <main className="shell">
       <ErrorNote message={notice} />
-      {user?.testRole && <div className="local-test-banner">
-        <strong>Local test · {roleLabels[user.testRole]}</strong>
-        <button type="button" className="text-button" disabled={switchingRole} onClick={() => switchTestRole(null)}>Exit test mode</button>
-      </div>}
       {offerPush && <NotificationPrompt busy={pushBusy} onAllow={enablePush} onLater={() => {
         postponeNotifications();
         setOfferPush(false);
       }} />}
       {pushStatus && <p role="status">{pushStatus}</p>}
-      {ready && isCustomer && <nav className="customer-nav" aria-label="Smart Queue">
+      {ready && hasCustomerNav && <nav className="customer-nav" aria-label="Smart Queue">
         <a href="/home" aria-current={route.area === 'home' ? 'page' : undefined}><Home size={19} /> Home</a>
-        <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> My tickets</a>
-        <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+        <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> Tickets</a>
+        {user.admissions ? (
+          <a href="/admissions" aria-current={route.area === 'admissions' ? 'page' : undefined}><UsersRound size={19} /> Team</a>
+        ) : usherRoleLink ? (
+          <a href={usherRoleLink.href} aria-current={route.area === 'staff' ? 'page' : undefined}><usherRoleLink.Icon size={19} /> {usherRoleLink.label}</a>
+        ) : (
+          <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+        )}
+        {(user.admissions || usherRoleLink) && (
+          <a href="/services" className="nav-mobile-overflow" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+        )}
+        <MobileOverflowMenu items={[
+          ...((user.admissions || usherRoleLink) ? [{ id: 'services', icon: LayoutGrid, label: 'Services', href: '/services', active: route.area === 'services' }] : []),
+          { id: 'profile', icon: UserRound, label: 'My Profile', href: '/profile', active: route.area === 'profile' },
+          { id: 'help', icon: Headphones, label: 'Smart Queue Help', href: '/help', active: route.area === 'help' },
+        ]} />
       </nav>}
       {startupError && <section className="stack" aria-label="Connection problem">
         <ErrorNote message={startupError} />
@@ -171,6 +181,7 @@ function App() {
       {!ready && !startupError && route.area !== 'help' && <LoadingScreen label="Loading your page…" />}
     </main>
     <SiteFooter theme={theme} home={home} />
+    <ToastViewport />
   </>;
 }
 

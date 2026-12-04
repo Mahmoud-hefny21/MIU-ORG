@@ -54,7 +54,7 @@
     width: min(64%, 220px);
     aspect-ratio: 1;
     border: 2.5px solid rgb(255 255 255 / .88);
-    border-radius: 20px;
+    border-radius: 50%;
     box-shadow: 0 0 0 9999px rgb(11 18 32 / .42);
     pointer-events: none;
   }
@@ -74,16 +74,24 @@
   }
 
   .scanned-ticket-card {
+    position: relative;
+    overflow: hidden;
     display: grid;
     gap: 12px;
-    padding: 16px;
+    padding: 16px 16px 16px 20px;
     border-radius: 14px;
     border: 1px solid var(--line-strong);
-    border-left: 4px solid var(--status-ok-dot);
     background: var(--soft);
   }
-  .scanned-ticket-card.is-late { border-left-color: var(--accent); }
-  .scanned-ticket-card.is-blocked { border-left-color: var(--brand); }
+  .scanned-ticket-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--status-ok-dot);
+  }
+  .scanned-ticket-card.is-late::before { background: var(--accent); }
+  .scanned-ticket-card.is-blocked::before { background: var(--brand); }
   .scanned-ticket-head {
     display: flex;
     flex-wrap: wrap;
@@ -107,9 +115,9 @@
     font-variant-numeric: tabular-nums;
   }
   .scanned-ticket-card.is-late .pill {
-    background: #fef3c7;
-    color: #92400e;
-    border-color: #fde68a;
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+    border-color: var(--status-warn-border);
   }
   .scanned-ticket-card.is-blocked .pill {
     background: var(--card);
@@ -152,13 +160,21 @@
   .code-lookup-btn { min-height: 44px; padding-inline: 14px; white-space: nowrap; }
 
   .late-arrival-box {
+    position: relative;
+    overflow: hidden;
     display: grid;
     gap: 8px;
-    padding: 14px 16px;
+    padding: 14px 16px 14px 20px;
     border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
-    border-left: 4px solid var(--accent);
     border-radius: 12px;
     background: var(--soft);
+  }
+  .late-arrival-box::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--accent);
   }
   .late-arrival-box strong { color: var(--brand); font-size: .96rem; }
   .late-arrival-box p { font-size: .88rem; }
@@ -169,7 +185,7 @@
     margin-top: 4px;
   }
 
-  @media (max-width: 560px) {
+  @media (max-width: 580px) {
     .scanned-ticket-meta { grid-template-columns: 1fr; }
     .code-lookup-row { grid-template-columns: 1fr; }
     .code-lookup-btn { width: 100%; }

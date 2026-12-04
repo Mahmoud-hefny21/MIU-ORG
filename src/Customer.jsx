@@ -26,7 +26,7 @@ export function Services() {
       {error && <button className="text-button" onClick={reload}>Retry loading services</button>}
       {!data && !error && <LoadingScreen label="Loading your page…" />}
       <div className="service-list">{data?.map(service => {
-        const Icon = serviceIcons[service.id];
+        const Icon = serviceIcons[service.id] ?? Ticket;
         return <a className="account-card" key={service.id} href={'/services/' + service.id}>
           <span className="icon-box"><Icon /></span><span><strong>{service.name}</strong><small>{service.description}</small></span><ChevronRight size={18} />
         </a>;
@@ -153,7 +153,8 @@ function currentCairoClock() {
 const slotMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
 export function Booking({ service, showBooking }) {
-  const { data, error, reload } = useData('/services/' + service.id, 10000);
+  const physical = !['online', 'unavailable'].includes(service.mode);
+  const { data, error, reload } = useData(physical ? '/services/' + service.id : null, 10000);
   const [nowClock, setNowClock] = useState(currentCairoClock);
   const [education, setEducation] = useState('');
   const [selection, setSelection] = useState(null);
@@ -180,11 +181,12 @@ export function Booking({ service, showBooking }) {
   const blockedForDay = bookingState?.status === 'active_exists';
   const slots = openSlotsForDay(bookingDay);
   const selectedSlot = selection?.day === bookingDay?.day && slots.some(slot => slot.start === selection?.start);
-  const ServiceIcon = serviceIcons[service.id];
+  const ServiceIcon = serviceIcons[service.id] ?? Ticket;
   async function book(event) {
     event.preventDefault();
     if (!selection || busy) return;
-    const reservation = pendingReservation || { ...selection, education };
+    const fields = new FormData(event.currentTarget);
+    const reservation = pendingReservation || { ...selection, education, faculty: fields.get('faculty'), major: fields.get('major') };
     setPendingReservation(reservation);
     setBusy(true);
     setNotice('');
@@ -219,7 +221,13 @@ export function Booking({ service, showBooking }) {
       </div>
     </header>
     <ErrorNote message={error} />
-    {data ? (
+    {(service.instructions || service.onlineUrl || !physical) && <Section title={service.mode === 'unavailable' ? 'Temporarily unavailable' : 'Service instructions'}>
+      <div className="panel stack">
+        {service.instructions && <p>{service.instructions}</p>}
+        {service.onlineUrl && service.mode !== 'unavailable' && <a className="button" href={service.onlineUrl}>Open official service</a>}
+      </div>
+    </Section>}
+    {physical && (data ? (
       <div className="service-hub-grid">
         <section className="stack">
           <article className="panel queue-compact-card">
@@ -240,19 +248,6 @@ export function Booking({ service, showBooking }) {
             </div>
             <p className="queue-compact-note"><Clock3 size={14} /> Wait time is a live estimate and updates as the queue moves.</p>
           </article>
-
-          <article className="panel service-summary-card">
-            <h2>Quick details</h2>
-            <p className="muted">{serviceHints[service.id]}</p>
-            {data.rooms ? (
-              <ul className="room-routing-compact">
-                <li><span>American, British &amp; IG</span><span className="pill">Room 007</span></li>
-                <li><span>Egyptian Thanaweya Amma</span><span className="pill">Room OOB</span></li>
-              </ul>
-            ) : (
-              <p className="hours"><MapPin size={16} /> {service.location}</p>
-            )}
-          </article>
         </section>
 
         <form className="panel stack booking-compact-card" onSubmit={book} aria-label={showBooking ? 'Reserve arrival window' : 'Book arrival window'}>
@@ -265,8 +260,10 @@ export function Booking({ service, showBooking }) {
             <div className="day-chip-row" role="group" aria-label="Arrival day">
               {visibleDays.map(({ day }) => {
                 const activeDay = day === bookingDay.day;
-                const label = day === data.day ? 'Today' : day === data.bookingDays[1]?.day ? 'Tomorrow' : date(day);
-                const sub = day === data.day || day === data.bookingDays[1]?.day ? date(day) : '';
+                const parsed = new Date(day + 'T00:00:00Z');
+                const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(parsed);
+                const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(parsed);
+                const label = day === data.day ? 'Today' : day === data.bookingDays[1]?.day ? 'Tomorrow' : weekday;
                 return (
                   <button
                     key={day}
@@ -281,18 +278,30 @@ export function Booking({ service, showBooking }) {
                     }}
                   >
                     <strong>{label}</strong>
-                    {sub && <small>{sub}</small>}
+                    <small>{shortDate}</small>
                   </button>
                 );
               })}
             </div>
           </div>
-          {data.rooms && <label>Educational system
-            <select required disabled={Boolean(pendingReservation)} value={education} onChange={event => setEducation(event.target.value)}>
+          {data.rooms && <div className="booking-field">
+            <label htmlFor="education-select" className="booking-field-label">Educational system</label>
+            <select
+              id="education-select"
+              className={'booking-select' + (!education ? ' is-placeholder' : '')}
+              required
+              disabled={Boolean(pendingReservation)}
+              value={education}
+              onChange={event => setEducation(event.target.value)}
+            >
               <option value="">Select your educational system</option>
               {Object.keys(data.rooms).map(value => <option key={value}>{value}</option>)}
             </select>
-          </label>}
+          </div>}
+          {service.routed && <div className="admissions-fields">
+            <label>Faculty<input name="faculty" maxLength={100} /></label>
+            <label>Major<input name="major" maxLength={100} /></label>
+          </div>}
           {data.rooms && education && (
             <p className="pill"><MapPin size={15} /> Assigned room: {data.rooms[education]}</p>
           )}
@@ -326,11 +335,11 @@ export function Booking({ service, showBooking }) {
           )}
         </form>
       </div>
-    ) : !error && <LoadingScreen label="Loading your page…" />}
+    ) : !error && <LoadingScreen label="Loading your page…" />)}
   </div>;
 }
 
-const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', completed: 'Completed', replaced: 'Replaced' };
+const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', skipped: 'Waiting to return', completed: 'Completed', replaced: 'Replaced' };
 const checkInClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
 export function Tickets({ focused }) {
   const { data, error } = useData('/tickets', 10000);
@@ -350,7 +359,7 @@ export function Tickets({ focused }) {
         <div className="service-hub-title">
           <span className="icon-box"><Ticket size={22} /></span>
           <div>
-            <h1>{focused ? (active ? `${active.label} · ${serviceNames[active.service]}` : 'Digital ticket') : 'My tickets'}</h1>
+            <h1>{focused ? (active ? `${active.label} · ${(active.serviceName || serviceNames[active.service] || active.service)}` : 'Digital ticket') : 'My tickets'}</h1>
             <p className="intro">{focused ? 'Show your QR code to staff when you arrive on campus.' : 'Open a reservation to view its QR pass and live queue status.'}</p>
           </div>
         </div>
@@ -384,7 +393,7 @@ export function Tickets({ focused }) {
               <span className="pill">{statuses[ticket.status]}</span>
             </div>
             <div className="ticket-card-body">
-              <strong>{serviceNames[ticket.service]}</strong>
+              <strong>{(ticket.serviceName || serviceNames[ticket.service] || ticket.service)}</strong>
               <span className="ticket-card-meta"><MapPin size={14} /> {ticket.room}</span>
               <span className="ticket-card-meta"><Clock3 size={14} /> {date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</span>
             </div>
@@ -398,7 +407,7 @@ export function Tickets({ focused }) {
         <div className="ticket panel">
           {active.status !== 'replaced' && <span className="ticket-check"><Check size={28} /></span>}
           <span className="pill">{statuses[active.status]}</span>
-          <h2>{serviceNames[active.service]}</h2>
+          <h2>{(active.serviceName || serviceNames[active.service] || active.service)}</h2>
           <strong className="ticket-number">{active.label}</strong>
           {active.status === 'replaced' ? (
             <p className="error" role="status">This ticket was replaced by a newer reservation and can no longer be used for check-in.</p>
@@ -473,7 +482,7 @@ export function CustomerHome({ campusImage }) {
             <div className="reservation-slide-head">
               <strong>{ticket.label}</strong>
               <span className="pill">{statuses[ticket.status]}</span>
-              <span className="reservation-slide-service">{serviceNames[ticket.service]} · {ticket.room}</span>
+              <span className="reservation-slide-service">{(ticket.serviceName || serviceNames[ticket.service] || ticket.service)} · {ticket.room}</span>
             </div>
             <p className="reservation-slide-meta">
               <span>{date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</span>
@@ -486,7 +495,7 @@ export function CustomerHome({ campusImage }) {
     </section>}
     <Section title="Quick Services">
       <div className="quick-services">{services?.map(service => {
-        const Icon = serviceIcons[service.id];
+        const Icon = serviceIcons[service.id] ?? Ticket;
         return <a className="panel" href={'/services/' + service.id} key={service.id}><span className="icon-box"><Icon /></span>{service.name}</a>;
       })}</div>
     </Section>

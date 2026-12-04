@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Booking, CustomerHome, Services, Tickets } from './Customer.jsx';
 import Operations from './Operations.jsx';
 import Admin from './Admin.jsx';
@@ -8,6 +8,9 @@ import { Profile } from './Profile.jsx';
 import { SignIn } from './Welcome.jsx';
 import { ErrorNote, LoadingScreen, useData } from './components.jsx';
 
+const AdmissionsOffice = lazy(() => import('./AdmissionsOffice.jsx'));
+const AdmissionsTeam = lazy(() => import('./AdmissionsTeam.jsx'));
+
 const staffPages = {
   outside: ['arrivals'],
   inside_007: ['handoff'],
@@ -15,10 +18,14 @@ const staffPages = {
   registrar: ['queues', 'handoff'],
   advising_staff: ['queues'],
   finance_staff: ['queues'],
-  admin: ['overview', 'accounts', 'queues', 'arrivals', 'handoff', 'reports'],
+  admin: ['overview', 'accounts', 'bookings', 'queues', 'arrivals', 'handoff', 'reports', 'controls'],
 };
 
+const usherRoles = ['outside', 'inside_007', 'inside_oob'];
+
 export function homeFor(role) {
+  if (role === 'admissions_office') return '/admissions';
+  if (usherRoles.includes(role)) return '/home';
   return Object.hasOwn(staffPages, role) ? '/staff/' + staffPages[role][0] : '/home';
 }
 
@@ -26,7 +33,7 @@ export function readRoute(path) {
   const segments = path.replace(/^\/|\/$/g, '').split('/');
   const [area, detail, action] = segments;
   if (!area) return { area: 'welcome' };
-  if (['home', 'help', 'profile'].includes(area) && segments.length === 1) return { area };
+  if (['home', 'help', 'profile', 'admissions'].includes(area) && segments.length === 1) return { area };
   if (area === 'sign-in' && segments.length <= 2 && (!detail || ['applicant', 'student', 'staff'].includes(detail))) {
     return { area, detail };
   }
@@ -67,15 +74,21 @@ export function Page({ route, user, config, theme }) {
   }
   const home = homeFor(user.role);
   if (['welcome', 'sign-in'].includes(area)) return <Redirect to={home} />;
+  if (area === 'admissions') {
+    const Workspace = ['admissions_office', 'admin'].includes(user.role) ? AdmissionsOffice :
+      user.role === 'student' ? AdmissionsTeam : null;
+    if (Workspace) return <Suspense fallback={<LoadingScreen label="Loading your page…" />}><Workspace user={user} /></Suspense>;
+  }
   const staff = staffPages[user.role];
+  const customerAccess = !staff || usherRoles.includes(user.role);
   if (staff && area === 'staff' && staff.includes(detail)) {
     return user.role === 'admin' ? <Admin user={user} view={detail} /> : <Operations user={user} view={detail} />;
   }
-  if (!staff && area === 'home') return <CustomerHome campusImage={config?.campusImage} />;
-  if (!staff && area === 'profile') return <Profile user={user} campusImage={config?.campusImage} />;
-  if (!staff && area === 'services') {
+  if (customerAccess && area === 'home') return <CustomerHome campusImage={config?.campusImage} />;
+  if (customerAccess && area === 'profile') return <Profile user={user} campusImage={config?.campusImage} />;
+  if (customerAccess && area === 'services') {
     return detail ? <ServicePage id={detail} showBooking={route.showBooking} /> : <Services user={user} />;
   }
-  if (!staff && area === 'tickets') return <Tickets focused={detail} />;
+  if (customerAccess && area === 'tickets') return <Tickets focused={detail} />;
   return <Redirect to={home} />;
 }

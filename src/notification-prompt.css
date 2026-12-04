@@ -1,6 +1,7 @@
 @layer app {
   .notification-prompt {
     position: fixed;
+    overflow: hidden;
     top: 86px;
     right: max(14px, calc((100vw - 1280px) / 2));
     z-index: 35;
@@ -9,9 +10,15 @@
     grid-template-columns: auto 1fr;
     align-items: start;
     gap: 12px 14px;
-    padding: 18px;
-    border-top: 3px solid var(--brand);
+    padding: 20px 18px 18px;
     box-shadow: var(--login-shadow);
+  }
+  .notification-prompt::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3.5px;
+    background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 100%);
   }
   .notification-prompt h2 { font-size: 1.02rem; font-weight: 820; margin-bottom: 4px; }
   .notification-prompt p { color: var(--muted); font-size: .86rem; line-height: 1.45; }

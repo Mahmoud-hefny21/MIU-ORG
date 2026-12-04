@@ -3,12 +3,14 @@ import { Camera, CameraOff, CheckCircle2, Clock3, MapPin, ScanLine, Search, Uplo
 import { api, date, windowLabel } from './api.js';
 import { decodeMiuCircleCode } from './circle-decoder.js';
 import { ErrorNote, Section } from './components.jsx';
+import VisitFields from './VisitFields.jsx';
 import './ushers.css';
 
 const statusLabels = {
   booked: 'Confirmed',
   checked_in: 'Checked in',
   called: 'Now serving',
+  skipped: 'Waiting to return',
   completed: 'Completed',
   replaced: 'Replaced',
 };
@@ -25,7 +27,9 @@ const checkInClock = new Intl.DateTimeFormat('en-GB', {
   hour12: true,
 });
 
-export function Arrival({ submit }) {
+export function Arrival({ submit, services = [] }) {
+  const [visit, setVisit] = useState({});
+  const [routing, setRouting] = useState({ service: '', room: '' });
   const [code, setCode] = useState('');
   const [note, setNote] = useState('');
   const [scanError, setScanError] = useState('');
@@ -38,6 +42,7 @@ export function Arrival({ submit }) {
   const [lateCandidate, setLateCandidate] = useState(null);
 
   const scanVersion = useRef(0);
+  const lookupVersion = useRef(0);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(0);
@@ -59,18 +64,29 @@ export function Arrival({ submit }) {
   const inspectCode = useCallback(async rawCode => {
     const trimmed = rawCode.trim();
     if (!trimmed) return;
+    const version = ++lookupVersion.current;
     setLookingUp(true);
+    setPreview(null);
+    setNote('');
+    setVisit({});
+    setRouting({ service: '', room: '' });
     setScanError('');
     setVerified(null);
     setLateCandidate(null);
     try {
       const ticket = await api('/operations/lookup', 'POST', { code: trimmed });
-      setPreview(ticket);
+      if (version === lookupVersion.current) {
+        setPreview(ticket);
+        setVisit(ticket.visit ?? {});
+        setRouting({ service: '', room: '' });
+      }
     } catch (error) {
-      setPreview(null);
-      setScanError(error.message);
+      if (version === lookupVersion.current) {
+        setPreview(null);
+        setScanError(error.message);
+      }
     } finally {
-      setLookingUp(false);
+      if (version === lookupVersion.current) setLookingUp(false);
     }
   }, []);
 
@@ -172,19 +188,21 @@ export function Arrival({ submit }) {
   }
 
   async function verifyCheckIn({ admitLate = false } = {}) {
-    if (busy || scanning) return;
+    if (busy || scanning || lookingUp || (!preview && !lateCandidate)) return;
     setBusy(true);
     setVerified(null);
     setScanError('');
     const payload = {
       code: lateCandidate && admitLate ? lateCandidate.code : code,
-      note: lateCandidate && admitLate ? lateCandidate.note : note,
+      note,
       admitLate,
+      ...(Object.values(visit).some(Boolean) && { visit }),
+      ...(routing.service && routing),
     };
     const result = await submit('/operations/check-in', 'POST', payload, {
       onError(error) {
         if (error.code === 'LATE_ARRIVAL' && error.ticket) {
-          setLateCandidate({ code: payload.code, note: payload.note, ticket: error.ticket, message: error.message });
+          setLateCandidate({ code: payload.code, message: error.message });
           return true;
         }
         setLateCandidate(null);
@@ -198,6 +216,8 @@ export function Arrival({ submit }) {
       setPreview(null);
       setCode('');
       setNote('');
+      setVisit({});
+      setRouting({ service: '', room: '' });
     }
   }
 
@@ -216,16 +236,39 @@ export function Arrival({ submit }) {
   return <Section title="Verify a ticket">
     <form className="panel stack usher-form" onSubmit={event => {
       event.preventDefault();
-      verifyCheckIn({ admitLate: false });
+      if (busy || scanning || lookingUp) return;
+      if (canDirectCheckIn && !lateCandidate) verifyCheckIn();
+      else if (!preview) inspectCode(code);
     }}>
+      <div className="code-lookup-row">
+        <label>Ticket number or QR code
+          <input name="code" placeholder="e.g. A001" value={code} onChange={event => {
+            scanVersion.current++;
+            lookupVersion.current++;
+            setLookingUp(false);
+            setScanning(false);
+            setScanError('');
+            setVerified(null);
+            setLateCandidate(null);
+            setPreview(null);
+            setNote('');
+            setVisit({});
+            setRouting({ service: '', room: '' });
+            setCode(event.target.value);
+          }} required autoComplete="off" disabled={busy} />
+        </label>
+        {!preview && <button type="submit" className="button primary code-lookup-btn" disabled={!code.trim() || lookingUp || busy || scanning}>
+          <Search size={16} /> {lookingUp ? 'Finding ticket…' : 'Find ticket'}
+        </button>}
+      </div>
       <div className="scanner-toolbar">
         <button
           type="button"
-          className={cameraOpen ? 'button secondary' : 'button primary'}
+          className="button secondary"
           disabled={busy || scanning}
           onClick={cameraOpen ? stopCamera : startCamera}
         >
-          {cameraOpen ? <><CameraOff size={18} /> Stop camera</> : <><Camera size={18} /> Open live camera</>}
+          {cameraOpen ? <><CameraOff size={18} /> Stop camera</> : <><Camera size={18} /> Scan QR</>}
         </button>
         <label className="button secondary scan-upload-btn">
           <Upload size={17} /> Upload QR photo
@@ -261,54 +304,43 @@ export function Arrival({ submit }) {
             <div><dt>Location</dt><dd><MapPin size={14} /> {preview.room}</dd></div>
             <div><dt>Window</dt><dd><Clock3 size={14} /> {date(preview.day)} · {windowLabel(preview.start, preview.end)}</dd></div>
             {preview.education && <div><dt>System</dt><dd>{preview.education}</dd></div>}
+            {preview.fileRequirement && <div><dt>File preparation</dt><dd>{preview.fileRequirement}</dd></div>}
           </dl>
           {blockedReason && <p className="error" role="alert">{blockedReason}</p>}
-          {needsLateAdmission && (
-            <div className="late-arrival-actions">
-              <button type="button" className="button primary" disabled={busy} onClick={() => verifyCheckIn({ admitLate: true })}>
-                {busy ? 'Admitting…' : 'Admit late arrival'}
-              </button>
-              <button type="button" className="button secondary" disabled={busy} onClick={() => setPreview(null)}>Dismiss</button>
-            </div>
-          )}
         </article>
       )}
 
-      <div className="code-lookup-row">
-        <label>Verification code or ticket number (e.g. A001)
-          <input name="code" placeholder="A001" value={code} onChange={event => {
-            scanVersion.current++;
-            setScanning(false);
-            setScanError('');
-            setVerified(null);
-            setLateCandidate(null);
-            setPreview(null);
-            setCode(event.target.value);
-          }} required autoComplete="off" disabled={busy} />
-        </label>
-        <button type="button" className="button secondary code-lookup-btn" disabled={!code.trim() || lookingUp || busy} onClick={() => inspectCode(code)}>
-          <Search size={16} /> Check QR
-        </button>
-      </div>
+      {!blockedReason && preview && <details>
+        <summary>Edit visit details or add a note</summary>
+        <VisitFields visit={visit} onChange={(field, value) => setVisit(current => ({ ...current, [field]: value }))} />
+        {preview?.status === 'booked' && <div className="admissions-fields">
+          <label>Change service or room<select value={routing.service} onChange={event => setRouting({ service: event.target.value, room: '' })}>
+            <option value="">Keep booked service and room</option>
+            {services.filter(service => !['online', 'unavailable'].includes(service.mode)).map(service =>
+              <option key={service.id} value={service.id}>{service.name}</option>)}
+          </select></label>
+          {routing.service && <label>Destination room<select value={routing.room} onChange={event => setRouting(previous => ({ ...previous, room: event.target.value }))}>
+            <option value="">Use service routing</option>
+            {services.find(service => service.id === routing.service)?.rooms.map(room => <option key={room}>{room}</option>)}
+          </select></label>}
+        </div>}
+        <label>Arrival notes<textarea name="note" value={note} onChange={event => setNote(event.target.value)} maxLength="300" rows="3" disabled={busy} /></label>
+      </details>}
 
-      <label>Arrival notes<textarea name="note" value={note} onChange={event => setNote(event.target.value)} maxLength="300" rows="3" disabled={busy} /></label>
-
-      {!needsLateAdmission && !blockedReason && (
-        <button className="button primary" disabled={busy || scanning}>
-          {busy ? 'Verifying…' : scanning ? 'Reading QR…' : canDirectCheckIn ? `Confirm check-in · ${preview.label}` : 'Verify arrival'}
+      {canDirectCheckIn && !lateCandidate && (
+        <button className="button primary" disabled={busy || scanning || lookingUp}>
+          {busy ? 'Checking in…' : `Confirm check-in · ${preview.label}`}
         </button>
       )}
 
-      {lateCandidate && !preview && (
+      {(needsLateAdmission || lateCandidate) && (
         <div className="late-arrival-box" role="alert">
-          <strong>Late arrival · {lateCandidate.ticket.label}</strong>
-          <p>{lateCandidate.ticket.name} · {lateCandidate.ticket.room} · {windowLabel(lateCandidate.ticket.start, lateCandidate.ticket.end)}</p>
-          <p className="muted">{lateCandidate.message}</p>
+          <p className="muted">{lateCandidate?.message || 'This ticket is past its arrival window.'}</p>
           <div className="late-arrival-actions">
             <button type="button" className="button primary" disabled={busy} onClick={() => verifyCheckIn({ admitLate: true })}>
               {busy ? 'Admitting…' : 'Admit late arrival'}
             </button>
-            <button type="button" className="button secondary" disabled={busy} onClick={() => setLateCandidate(null)}>Cancel</button>
+            <button type="button" className="button secondary" disabled={busy} onClick={() => { setLateCandidate(null); setPreview(null); }}>Cancel</button>
           </div>
         </div>
       )}

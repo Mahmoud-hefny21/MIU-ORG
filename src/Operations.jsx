@@ -1,22 +1,48 @@
 import { useState } from 'react';
-import { ClipboardCheck, Clock3, LayoutList, MapPin, ScanLine } from 'lucide-react';
+import { Activity, CheckCircle2, ClipboardCheck, Clock3, FileText, LayoutList, ScanLine, Users } from 'lucide-react';
 import { api, date } from './api.js';
-import { CampusPhoto, ErrorNote, ReportExport, useData } from './components.jsx';
+import { DashboardHeading, ErrorNote, LoadingScreen, ReportExport, useData } from './components.jsx';
 import { Arrival } from './Ushers.jsx';
 import Registrar from './Registrar.jsx';
 import Queues from './Queues.jsx';
+import FileRequests from './AdmissionsFileRequests.jsx';
+import { WalkIn } from './AdmissionsVisits.jsx';
+import './admissions.css';
 
-const titles = { arrivals: 'Arrival verification', handoff: 'Registrar handoffs', queues: 'Service queues' };
-const viewIcons = { arrivals: ScanLine, handoff: ClipboardCheck, queues: LayoutList };
+const titles = { arrivals: 'Arrival Verification', handoff: 'Room Handoffs', queues: 'Service Queues', admissions: 'Live Operations' };
+const subtitles = {
+  arrivals: 'Scan visitor MIU passes, confirm arrivals, and register campus walk-ins.',
+  handoff: 'Prepare visitor files, confirm room readiness, and manage room transfers.',
+  queues: 'Manage live queues, on-duty shifts, and call the next ticket.',
+  admissions: 'Coordinate arrivals, walk-ins, room handoffs, and file requests.',
+};
+const viewIcons = { arrivals: ScanLine, handoff: ClipboardCheck, queues: LayoutList, admissions: Activity };
+const roomViews = new Map([['007', 'Room 007'], ['oob', 'Room OOB']]);
+const serviceViews = new Map([['registrar', 'Registrar'], ['advising', 'Academic Advising'], ['finance', 'Tuition Payment']]);
 const exportScopeNames = {
   registrar: 'Registrar',
   advising_staff: 'Academic Advising',
   finance_staff: 'Tuition Payment',
 };
 
-export default function Operations({ user, view, embedded = false }) {
+export default function Operations({ user, view, embedded = false, initialTool = null }) {
   const { data, error, reload } = useData('/operations', 10000);
   const [notice, setNotice] = useState('');
+  const [selectedTool, setSelectedTool] = useState(initialTool);
+  const canConfigure = ['admin', 'admissions_office'].includes(user.role);
+  const tools = [
+    ...(data?.canCheckIn ? [['check-in', 'Check-in'], ['walk-in', 'Walk-in']] : []),
+    ['handoffs', 'Handoffs'],
+    ...(view !== 'arrivals' || data?.fileRequests?.length ? [['files', 'File requests']] : []),
+    ...(view === 'admissions' && data?.queues.length ? [['queues', 'Queues']] : []),
+  ];
+  const defaultTool = view === 'admissions' && canConfigure && data?.queues.length ? 'queues' : tools[0][0];
+  const tool = tools.some(([id]) => id === selectedTool) ? selectedTool : defaultTool;
+  const Icon = viewIcons[view];
+  const params = new URLSearchParams(window.location.search);
+  const room = user.role === 'admin' && view === 'handoff' ? roomViews.get(params.get('room')) : null;
+  const service = user.role === 'admin' && view === 'queues' && serviceViews.has(params.get('service')) ? params.get('service') : null;
+  const title = room ? room + ' handoffs' : service ? serviceViews.get(service) + ' queue' : titles[view];
 
   async function submit(path, method, body, { onError } = {}) {
     setNotice('');
@@ -28,47 +54,84 @@ export default function Operations({ user, view, embedded = false }) {
     finally { reload(); }
   }
 
+  const totalWaiting = (data?.queues ?? []).reduce((sum, q) => sum + (q.peopleAhead || 0), 0);
+  const totalServing = (data?.queues ?? []).filter(q => Boolean(q.nowServing)).length;
+  const totalStaffWorking = (data?.queues ?? []).reduce((sum, q) => sum + (q.staffWorking || 0), 0);
+  const totalCompleted = (data?.queues ?? []).reduce((sum, q) => sum + (q.completed || 0), 0);
+  const primaryServing = data?.queues?.find(q => q.nowServing)?.nowServing || '—';
+  const totalHandoffs = data?.handoffs?.length ?? 0;
+  const readyHandoffs = (data?.handoffs ?? []).filter(h => h.handoff === 'ready').length;
+  const pendingHandoffs = totalHandoffs - readyHandoffs;
+  const openFiles = (data?.fileRequests ?? []).filter(r => !['delivered', 'cancelled', 'not_found'].includes(r.status)).length;
+
+  const kpis = view === 'queues' ? [
+    { label: 'Now Serving', value: primaryServing, Icon: Activity, tone: 'is-blush' },
+    { label: 'Waiting in Queue', value: totalWaiting, Icon: Clock3, tone: '' },
+    { label: 'Staff on Duty', value: totalStaffWorking, Icon: Users, tone: 'is-ok' },
+    { label: 'Completed Today', value: totalCompleted, Icon: CheckCircle2, tone: '' },
+  ] : view === 'handoff' ? [
+    { label: 'Total Handoffs', value: totalHandoffs, Icon: ClipboardCheck, tone: 'is-blush' },
+    { label: 'Preparing / Received', value: pendingHandoffs, Icon: Clock3, tone: '' },
+    { label: 'Ready for Room', value: readyHandoffs, Icon: CheckCircle2, tone: 'is-ok' },
+    { label: 'Open File Requests', value: openFiles, Icon: FileText, tone: '' },
+  ] : [
+    { label: 'Active Handoffs', value: totalHandoffs, Icon: ClipboardCheck, tone: 'is-blush' },
+    { label: 'Waiting in Queue', value: totalWaiting, Icon: Clock3, tone: '' },
+    { label: 'Queues Serving', value: totalServing, Icon: Activity, tone: 'is-ok' },
+    { label: 'Open File Requests', value: openFiles, Icon: FileText, tone: '' },
+  ];
+
   return <section className={embedded ? 'admin-content' : 'workspace operator-layout service-detail-page'}>
-    {embedded ? <>
-      <h1>{titles[view]}</h1>
-      {data && <p className="intro">{date(data.day)} · Egypt time</p>}
-    </> : (
-      <header className="panel service-hub-head">
-        <CampusPhoto caption={false} />
-        <div className="service-hub-body">
-          <div className="service-hub-title">
-            {(() => { const Icon = viewIcons[view]; return Icon ? <span className="icon-box"><Icon size={22} /></span> : null; })()}
-            <div>
-              <h1>{titles[view]}</h1>
-              {data && <p className="intro">{exportScopeNames[user.role] || 'MIU Staff Workspace'}</p>}
-            </div>
-          </div>
-          {data && (
-            <div className="hero-meta service-hub-meta">
-              <span className="hero-meta-item"><Clock3 size={14} /> {date(data.day)} · Egypt time</span>
-              <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
-            </div>
-          )}
-        </div>
-      </header>
+    {(!embedded || view !== 'admissions') && (
+      <DashboardHeading title={title} subtitle={subtitles[view]} icon={Icon} level={1}>
+        {data && <p className="muted">{date(data.day)} · Egypt time</p>}
+      </DashboardHeading>
     )}
     <ErrorNote message={notice || error} />
-    {view === 'arrivals' && <Arrival submit={submit} />}
-    {view === 'handoff' && data && <Registrar handoffs={data.handoffs} canPrepare={user.role !== 'registrar'} submit={submit} />}
+    {!data && !error && <LoadingScreen compact label="Loading operations…" />}
+    {data && (
+      <dl className="leader-kpi-grid" aria-label="Live operations summary">
+        {kpis.map(({ label, value, Icon: KpiIcon, tone }) => (
+          <div className={`panel leader-kpi-card ${tone}`} key={label}>
+            <span className="leader-kpi-icon" aria-hidden="true"><KpiIcon size={20} /></span>
+            <div><dd>{value}</dd><dt>{label}</dt></div>
+          </div>
+        ))}
+      </dl>
+    )}
     {user.role === 'registrar' && <nav className="staff-workspace-nav" aria-label="Registrar workspace">
-      <a href="/staff/queues" aria-current={view === 'queues' ? 'page' : undefined}>Registrar queue</a>
-      <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}>Handoffs</a>
+      <a href="/staff/queues" aria-current={view === 'queues' ? 'page' : undefined}><LayoutList size={18} aria-hidden="true" /><span>Queue</span></a>
+      <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}><ClipboardCheck size={18} aria-hidden="true" /><span>Handoffs</span></a>
     </nav>}
-    {view === 'queues' && data && <Queues queues={data.queues} canConfigure={user.role === 'admin'} canCall={user.role !== 'admin'} submit={submit} />}
+    {['arrivals', 'admissions'].includes(view) && data && <>
+      <nav className="admissions-navigation" aria-label="Operations tools">
+        {tools.map(([id, label]) => <button key={id} type="button" className={'button ' + (tool === id ? 'primary' : 'secondary')}
+          aria-current={tool === id ? 'page' : undefined} onClick={() => setSelectedTool(id)}>{label}</button>)}
+      </nav>
+      {tool === 'check-in' && <Arrival submit={submit} services={data.services} />}
+      {tool === 'walk-in' && <WalkIn services={data.services} submit={submit} />}
+      {tool === 'handoffs' && <Registrar handoffs={data.handoffs} services={data.services} canEdit={data.canCheckIn} submit={submit} />}
+      {tool === 'files' && (data.fileRequests?.length
+        ? <FileRequests requests={data.fileRequests} submit={submit} />
+        : <p className="panel muted">No file requests.</p>)}
+      {tool === 'queues' && <Queues queues={data.queues} canConfigure={canConfigure} canCall={false} submit={submit} />}
+    </>}
+    {view === 'handoff' && data && <>
+      <Registrar handoffs={room ? data.handoffs.filter(item => item.room === room) : data.handoffs}
+        services={data.services} canEdit={data.canCheckIn} submit={submit} />
+      <FileRequests requests={(data.fileRequests ?? []).filter(item => !room || item.room === room)} submit={submit} />
+    </>}
+    {view === 'queues' && data && <Queues queues={service ? data.queues.filter(item => item.key === service) : data.queues}
+      canConfigure={user.role === 'admin'} canCall={user.role !== 'admin'} submit={submit} />}
     {!embedded && exportScopeNames[user.role] && (
-      <div className="section">
-        <h2>Excel report</h2>
+      <details className="panel stack">
+        <summary>Excel report</summary>
         <ReportExport
           endpoint="/operations/reservations.xlsx"
           title={`Download ${exportScopeNames[user.role]} Excel`}
           subtitle={`Includes only ${exportScopeNames[user.role]} records for your selected date period.`}
         />
-      </div>
+      </details>
     )}
   </section>;
 }

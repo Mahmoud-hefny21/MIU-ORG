@@ -1,8 +1,7 @@
-﻿import { defineConfig, loadEnv } from 'vite';
+﻿import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { ServerResponse } from 'node:http';
 
 function pwaWorker() {
   return {
@@ -19,27 +18,7 @@ function pwaWorker() {
   };
 }
 
-export default defineConfig(({ mode }) => {
-  const { PORT = '3001' } = loadEnv(mode, process.cwd(), 'PORT');
-  return {
-    plugins: [react(), pwaWorker()],
-    server: {
-      port: 5173,
-      strictPort: true,
-      headers: { 'Referrer-Policy': 'no-referrer-when-downgrade' },
-      proxy: {
-        '/api': {
-          target: 'http://127.0.0.1:' + PORT,
-          changeOrigin: true,
-          configure(proxy) {
-            proxy.on('error', (_error, _request, response) => {
-              if (!(response instanceof ServerResponse) || response.headersSent || response.writableEnded) return;
-              response.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-              response.end(JSON.stringify({ error: 'The server is temporarily unavailable. Try again.' }));
-            });
-          },
-        },
-      },
-    },
-  };
+export default defineConfig({
+  plugins: [react(), pwaWorker()],
+  server: { port: 5173, strictPort: true },
 });

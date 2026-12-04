@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Activity, CalendarDays, Clock3, CreditCard, Download, GraduationCap, Landmark, Users } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Activity, Bookmark, CalendarDays, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, Users, X } from 'lucide-react';
 import { api, downloadExcel } from './api.js';
+import { subscribeSavedToasts } from './toast.js';
 
 export const serviceNames = { registrar: 'Registrar', finance: 'Tuition Payment', advising: 'Academic Advising' };
 export const serviceIcons = { registrar: Landmark, finance: CreditCard, advising: GraduationCap };
@@ -9,21 +11,33 @@ export function useData(path, refreshMs = 0) {
   const [state, setState] = useState({ path, data: null, error: '' });
   const [version, setVersion] = useState(0);
   useEffect(() => {
+    if (!path) return;
     let active = true;
     let pending = false;
     async function refresh() {
-      if (pending) return;
+      if (pending || (refreshMs && document.visibilityState === 'hidden')) return;
       pending = true;
       try {
         const data = await api(path);
         if (active) setState({ path, data, error: '' });
       } catch (error) {
-        if (active) setState(previous => ({ path, data: previous.path === path ? previous.data : null, error: error.message }));
+        if (active) setState(previous => ({
+          path, data: previous.path === path && ![401, 403].includes(error.status) ? previous.data : null, error: error.message,
+        }));
       } finally { pending = false; }
     }
     refresh();
     const interval = refreshMs ? setInterval(refresh, refreshMs) : null;
-    return () => { active = false; clearInterval(interval); };
+    if (refreshMs) {
+      window.addEventListener('online', refresh);
+      document.addEventListener('visibilitychange', refresh);
+    }
+    return () => {
+      active = false;
+      clearInterval(interval);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [path, refreshMs, version]);
   return { data: state.path === path ? state.data : null, error: state.path === path ? state.error : '', reload: () => setVersion(value => value + 1) };
 }
@@ -31,8 +45,155 @@ export function useData(path, refreshMs = 0) {
 export function ErrorNote({ message }) {
   return message ? <p className="error" role="alert">{message}</p> : null;
 }
+
+export function ToastViewport() {
+  const [toast, setToast] = useState(null);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => subscribeSavedToasts(next => {
+    setToast(next);
+    setPaused(false);
+  }), []);
+
+  useEffect(() => {
+    if (!toast || paused) return;
+    const timer = setTimeout(() => setToast(current => (current?.id === toast.id ? null : current)), 4800);
+    return () => clearTimeout(timer);
+  }, [toast, paused]);
+
+  if (!toast) return null;
+
+  function handleAction() {
+    if (toast.onAction) {
+      toast.onAction();
+    } else if (toast.href) {
+      window.location.assign(toast.href);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    setToast(null);
+  }
+
+  return (
+    <div className="saved-toast-region" aria-live="polite" aria-atomic="true">
+      <div
+        className="saved-toast"
+        role="status"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+      >
+        <span className="saved-toast-icon" aria-hidden="true">
+          <Bookmark size={18} fill="currentColor" />
+        </span>
+        <strong className="saved-toast-title">{toast.title}</strong>
+        {toast.actionLabel && (
+          <button type="button" className="saved-toast-action" onClick={handleAction}>
+            {toast.actionLabel}
+          </button>
+        )}
+        <button type="button" className="saved-toast-close" aria-label="Dismiss notification" onClick={() => setToast(null)}>
+          <X size={17} />
+        </button>
+      </div>
+    </div>
+  );
+}
 export function Section({ title, children }) {
   return <section className="section"><h2>{title}</h2>{children}</section>;
+}
+
+export function MobileOverflowMenu({ items, title = 'Menu' }) {
+  const [open, setOpen] = useState(false);
+  const hasActive = items.some(item => item.active);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = event => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  if (!items.length) return null;
+
+  return <>
+    <button
+      type="button"
+      className="mobile-menu-trigger"
+      aria-expanded={open}
+      aria-current={hasActive && !open ? 'page' : undefined}
+      onClick={() => setOpen(value => !value)}
+    >
+      <Menu size={18} aria-hidden="true" />
+      <span>{title}</span>
+    </button>
+    {open && createPortal(
+      <>
+        <div className="mobile-menu-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
+        <div className="mobile-menu-sheet" role="dialog" aria-modal="true" aria-label={title}>
+          <div className="mobile-menu-header">
+            <strong>{title}</strong>
+            <button type="button" className="mobile-menu-close" aria-label="Close menu" onClick={() => setOpen(false)}>
+              <X size={18} />
+            </button>
+          </div>
+          <div className="mobile-menu-list">
+            {items.map(item => {
+              const Icon = item.icon;
+              const className = item.active ? 'mobile-menu-row is-active' : 'mobile-menu-row';
+              if (item.href) {
+                return (
+                  <a key={item.id} className={className} href={item.href} aria-current={item.active ? 'page' : undefined} onClick={() => setOpen(false)}>
+                    <span className="mobile-menu-icon" aria-hidden="true"><Icon size={18} /></span>
+                    <span>{item.label}</span>
+                  </a>
+                );
+              }
+              return (
+                <button key={item.id} type="button" className={className} aria-current={item.active ? 'page' : undefined} onClick={() => { item.onSelect?.(); setOpen(false); }}>
+                  <span className="mobile-menu-icon" aria-hidden="true"><Icon size={18} /></span>
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </>,
+      document.body,
+    )}
+  </>;
+}
+
+export function DashboardHeading({ title, icon: Icon, subtitle = '', children, level = 1 }) {
+  if (level === 2) {
+    return <header className="admissions-heading">
+      {Icon && <span className="icon-box" aria-hidden="true"><Icon size={22} /></span>}
+      <div><h2>{title}</h2>{subtitle && <p className="muted">{subtitle}</p>}{children}</div>
+    </header>;
+  }
+  return (
+    <header className="panel service-hub-head">
+      <CampusPhoto caption={false} />
+      <div className="service-hub-body">
+        <div className="service-hub-title">
+          {Icon && <span className="icon-box" aria-hidden="true"><Icon size={22} /></span>}
+          <div>
+            <h1>{title}</h1>
+            {subtitle && <p className="intro">{subtitle}</p>}
+            {children}
+          </div>
+        </div>
+        <div className="hero-meta service-hub-meta">
+          <span className="hero-meta-item"><Clock3 size={14} /> 8:30 AM – 3:00 PM · Egypt time</span>
+          <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
+        </div>
+      </div>
+    </header>
+  );
 }
 export function Metrics({ status }) {
   return <div className="metrics">
@@ -106,6 +267,17 @@ export function ReportExport({ endpoint, title = 'Export Excel report', subtitle
     }
   }
 
+  const today = shiftCairoDate(0);
+  const activePreset = !from && !to
+    ? 'all'
+    : from === today && to === today
+      ? 'today'
+      : from === shiftCairoDate(6) && to === today
+        ? '7d'
+        : from === shiftCairoDate(29) && to === today
+          ? '30d'
+          : '';
+
   return (
     <form className="panel report-export-card" onSubmit={handleDownload}>
       <div className="report-export-head">
@@ -114,10 +286,10 @@ export function ReportExport({ endpoint, title = 'Export Excel report', subtitle
           <p className="muted">{subtitle}</p>
         </div>
         <div className="report-presets" role="group" aria-label="Quick date ranges">
-          <button type="button" className="report-preset" onClick={() => { const t = shiftCairoDate(0); setFrom(t); setTo(t); setError(''); }}>Today</button>
-          <button type="button" className="report-preset" onClick={() => { setFrom(shiftCairoDate(6)); setTo(shiftCairoDate(0)); setError(''); }}>Last 7 days</button>
-          <button type="button" className="report-preset" onClick={() => { setFrom(shiftCairoDate(29)); setTo(shiftCairoDate(0)); setError(''); }}>Last 30 days</button>
-          <button type="button" className="report-preset" onClick={() => { setFrom(''); setTo(''); setError(''); }}>All past</button>
+          <button type="button" className="report-preset" aria-pressed={activePreset === 'today'} onClick={() => { setFrom(today); setTo(today); setError(''); }}>Today</button>
+          <button type="button" className="report-preset" aria-pressed={activePreset === '7d'} onClick={() => { setFrom(shiftCairoDate(6)); setTo(today); setError(''); }}>Last 7 days</button>
+          <button type="button" className="report-preset" aria-pressed={activePreset === '30d'} onClick={() => { setFrom(shiftCairoDate(29)); setTo(today); setError(''); }}>Last 30 days</button>
+          <button type="button" className="report-preset" aria-pressed={activePreset === 'all'} onClick={() => { setFrom(''); setTo(''); setError(''); }}>All past</button>
         </div>
       </div>
       <div className="report-export-controls">

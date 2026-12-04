@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { Bell, ChevronDown, ChevronRight, Headphones, LayoutGrid, LogOut, Ticket, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, Building2, ChevronDown, ChevronRight, ClipboardCheck, Headphones, LayoutGrid, ListOrdered, LogOut, MapPin, ScanLine, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { CampusPhoto, ErrorNote, useData } from './components.jsx';
 import { roleLabels } from './role-labels.js';
 
@@ -7,6 +8,20 @@ const customerLinks = [
   { href: '/tickets', label: 'My tickets', Icon: Ticket },
   { href: '/services', label: 'Browse services', Icon: LayoutGrid },
   { href: '/help', label: 'Smart Queue help', Icon: Headphones },
+];
+
+const adminDashboards = [
+  { href: '/staff/overview', label: 'Admin Dashboard', Icon: LayoutGrid },
+  { href: '/admissions', label: 'Admissions Office', Icon: Building2 },
+  { href: '/admissions?view=schedule', label: 'Team Leader & Assistant · Tasks', Icon: ClipboardCheck },
+  { href: '/admissions?view=members', label: 'Usher team · Members', Icon: UsersRound },
+  { href: '/staff/arrivals', label: 'Outside Usher · Arrivals', Icon: ScanLine },
+  { href: '/staff/handoff?room=007', label: 'Room 007 Usher', Icon: Building2 },
+  { href: '/staff/handoff?room=oob', label: 'Room OOB Usher', Icon: Building2 },
+  { href: '/staff/queues?service=registrar', label: 'Registrar queue', Icon: ListOrdered },
+  { href: '/staff/queues?service=advising', label: 'Academic Advising queue', Icon: ListOrdered },
+  { href: '/staff/queues?service=finance', label: 'Tuition Payment queue', Icon: ListOrdered },
+  { href: '/staff/accounts', label: 'Accounts & roles', Icon: UserRound },
 ];
 
 function Avatar({ user }) {
@@ -18,47 +33,75 @@ function AccountLink({ href, label, Icon }) {
   return <a href={href}><span><Icon size={16} /></span>{label}<ChevronRight size={17} className="account-chevron" /></a>;
 }
 
-export function AccountMenu({ user, logout, enablePush, switchTestRole, switchingRole }) {
-  const menu = useRef(null);
-  useEffect(() => {
-    function closeOutside(event) {
-      if (!menu.current.contains(event.target)) menu.current.open = false;
-    }
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, []);
+export function AccountMenu({ user, logout, enablePush }) {
+  const [open, setOpen] = useState(false);
 
-  return <details className="account-menu" ref={menu} onKeyDown={event => {
-    if (event.key === 'Escape' && menu.current.open) {
-      menu.current.open = false;
-      menu.current.querySelector('summary').focus();
-    }
-  }}>
-    <summary aria-label="My account"><Avatar user={user} /><ChevronDown size={14} /></summary>
-    <div className="account-actions">
-      <div className="account-menu-heading"><Avatar user={user} /><strong>{user.name}</strong></div>
-      {user.role === 'admin' ? <>
-        <AccountLink href="/staff/overview" label="Admin Dashboard" Icon={LayoutGrid} />
-        <AccountLink href="/staff/accounts" label="Accounts & roles" Icon={UserRound} />
-      </> : ['applicant', 'student'].includes(user.role) && <>
-        <AccountLink href="/profile" label="My Profile" Icon={UserRound} />
-        {customerLinks.map(link => <AccountLink key={link.href} {...link} />)}
-      </>}
-      {switchTestRole && <label className="account-test-role">Local test role
-        <select value={user.testRole || ''} disabled={switchingRole} onChange={event => {
-          menu.current.open = false;
-          switchTestRole(event.target.value || null);
-        }}>
-          <option value="">Administrator · live data</option>
-          {Object.entries(roleLabels).filter(([role]) => role !== 'disabled').map(([role, label]) => (
-            <option key={role} value={role}>{label}{role === 'admin' ? ' · test data' : ''}</option>
-          ))}
-        </select>
-      </label>}
-      {enablePush && <button onClick={() => { menu.current.open = false; enablePush(); }}><span><Bell size={16} /></span>Enable queue notifications</button>}
-      <button onClick={() => { menu.current.open = false; logout(); }}><span><LogOut size={16} /></span>Sign out</button>
-    </div>
-  </details>;
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = event => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return <>
+    <button
+      type="button"
+      className="account-menu-trigger"
+      aria-label="My account"
+      aria-expanded={open}
+      onClick={() => setOpen(value => !value)}
+    >
+      <Avatar user={user} />
+      <ChevronDown size={14} aria-hidden="true" />
+    </button>
+    {open && createPortal(
+      <>
+        <div className="mobile-menu-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
+        <div className="account-sheet" role="dialog" aria-modal="true" aria-label="Account menu">
+          <div className="mobile-menu-header">
+            <div className="account-sheet-user">
+              <Avatar user={user} />
+              <div>
+                <strong>{user.name}</strong>
+                <small>{roleLabels[user.role] || user.role}</small>
+              </div>
+            </div>
+            <button type="button" className="mobile-menu-close" aria-label="Close account menu" onClick={() => setOpen(false)}>
+              <X size={18} />
+            </button>
+          </div>
+          <div className="mobile-menu-list">
+            {user.role === 'admin' ? adminDashboards.map(({ href, label, Icon }) => (
+              <a className="mobile-menu-row" href={href} key={href} onClick={() => setOpen(false)}>
+                <span className="mobile-menu-icon"><Icon size={18} aria-hidden="true" /></span><span>{label}</span>
+              </a>
+            )) : ['applicant', 'student', 'outside', 'inside_007', 'inside_oob'].includes(user.role) && <>
+              <a className="mobile-menu-row" href="/profile" onClick={() => setOpen(false)}>
+                <span className="mobile-menu-icon"><UserRound size={18} /></span><span>My Profile</span>
+              </a>
+              {customerLinks.map(({ href, label, Icon }) => (
+                <a key={href} className="mobile-menu-row" href={href} onClick={() => setOpen(false)}>
+                  <span className="mobile-menu-icon"><Icon size={18} /></span><span>{label}</span>
+                </a>
+              ))}
+            </>}
+            {enablePush && <button type="button" className="mobile-menu-row" onClick={() => { setOpen(false); enablePush(); }}>
+              <span className="mobile-menu-icon"><Bell size={18} /></span><span>Enable queue notifications</span>
+            </button>}
+            <button type="button" className="mobile-menu-row" onClick={() => { setOpen(false); logout(); }}>
+              <span className="mobile-menu-icon"><LogOut size={18} /></span><span>Sign out</span>
+            </button>
+          </div>
+        </div>
+      </>,
+      document.body,
+    )}
+  </>;
 }
 
 export function Profile({ user, campusImage }) {
@@ -70,9 +113,15 @@ export function Profile({ user, campusImage }) {
   return <div className="workspace profile-page panel">
     <section className="profile-cover">
       <CampusPhoto url={campusImage} caption={false} />
-      <h1>My Profile</h1>
+      <div className="profile-cover-copy">
+        <span className="hero-badge">MIU Smart Queue</span>
+        <h1>My Profile</h1>
+        <div className="hero-meta">
+          <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
+        </div>
+      </div>
     </section>
-    <div className="profile-identity"><Avatar user={user} /><h2>{user.name}</h2><p>{user.role === 'student' ? 'MIU Student' : 'Accepted Applicant'}</p></div>
+    <div className="profile-identity"><Avatar user={user} /><h2>{user.name}</h2><p>{roleLabels[user.role] || (user.role === 'student' ? 'MIU Student' : 'Accepted Applicant')}</p></div>
     <ErrorNote message={error} />
     <dl className="profile-stats">
       <div><dt>Reservations</dt><dd>{tickets?.length ?? '—'}</dd></div>

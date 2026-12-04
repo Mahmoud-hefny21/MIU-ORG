@@ -1,7 +1,16 @@
 @layer app {
   .registrar-handoff {
-    border-inline-start: 4px solid var(--accent);
+    position: relative;
+    overflow: hidden;
+    padding-inline-start: 24px;
     transition: border-color var(--ease), box-shadow var(--ease);
+  }
+  .registrar-handoff::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: linear-gradient(180deg, var(--brand) 0%, var(--accent) 100%);
   }
   .registrar-handoff:hover { box-shadow: var(--shadow-hover); }
   .registrar-handoff .pill { justify-self: start; }
@@ -19,12 +28,16 @@
     box-shadow: var(--shadow-sm);
   }
   .staff-workspace-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
     padding: 8px 16px;
     border-radius: 999px;
     text-decoration: none;
     color: var(--muted);
     font-size: .88rem;
     font-weight: 730;
+    white-space: nowrap;
     transition: background-color var(--ease), color var(--ease);
   }
   .staff-workspace-nav a:hover { color: var(--ink); background: var(--soft); }
@@ -32,5 +45,44 @@
     color: var(--button-text);
     background: var(--button);
     box-shadow: var(--primary-shadow);
+  }
+  @media (max-width: 580px) {
+    .staff-workspace-nav {
+      position: fixed;
+      z-index: 25;
+      inset: auto 10px calc(10px + env(safe-area-inset-bottom));
+      width: auto;
+      max-width: 360px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: nowrap;
+      min-height: 60px;
+      gap: 4px;
+      padding: 5px;
+      background: var(--top-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      box-shadow: var(--login-shadow);
+    }
+    .staff-workspace-nav a {
+      flex: 1;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      padding: 5px 8px;
+      font-size: .72rem;
+      line-height: 1.2;
+      text-align: center;
+    }
+    [data-theme=dark] .staff-workspace-nav [aria-current] {
+      background: rgb(255 143 160 / .16);
+      color: var(--accent);
+      box-shadow: none;
+    }
+    body:has(.staff-workspace-nav) { scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+    body:has(.staff-workspace-nav) .site-footer { margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
+    body:has(.staff-workspace-nav) .saved-toast-region { bottom: calc(82px + env(safe-area-inset-bottom)); }
   }
 }

@@ -25,7 +25,7 @@ test('admin can download a styled Excel report containing only past reservations
     { ...baseTicket, day: '2026-12-05', label: 'R004' },
   ];
   const store = { pool: null, read: async () => structuredClone(state) };
-  const app = await createApp({ LOCAL_TEST_ADMIN_EMAIL: email }, { store, accounts, clock: () => ({ day: '2026-12-04', minute: 540 }) });
+  const app = await createApp({}, { store, accounts, clock: () => ({ day: '2026-12-04', minute: 540 }) });
   const server = app.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -82,13 +82,11 @@ test('admin can download a styled Excel report containing only past reservations
   assert.equal(reservations.views[0].state, 'frozen');
   assert.equal(reservations.autoFilter, 'A1:P3');
   reservations.eachRow(row => assert.ok(!row.values.includes(baseTicket.token)));
+  const session = await (await request('/session', admin)).json();
+  assert.deepEqual(session.user, { id: 'admin', name: 'Test Admin', role: 'admin' });
+  assert.equal((await request('/session/test-role', admin, { role: 'student' })).status, 404);
 
-  assert.equal((await request('/session/test-role', admin, { role: 'admin' })).status, 200);
-  const testReport = await request(path, admin);
-  assert.match(testReport.headers.get('content-disposition'), /miu-test-past-reservations/);
-  const testWorkbook = await readWorkbook(testReport);
-  assert.equal(testWorkbook.getWorksheet('Summary').getCell('B5').value, 0);
-  assert.equal(testWorkbook.getWorksheet('Reservations').rowCount, 1);
+
 });
 
 test('staff roles download only their own dashboard scope and support custom date periods while only admin downloads all', async t => {
