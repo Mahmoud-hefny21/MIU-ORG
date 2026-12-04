@@ -20,6 +20,12 @@ export function Services() {
   </div>;
 }
 
+const serviceHints = {
+  registrar: 'Bring your required registration documents. Room is assigned by educational system.',
+  finance: 'Finance Office operates as a separate queue from Registrar.',
+  advising: 'For invited MIU students attending with a parent or guardian.',
+};
+
 export function Booking({ service, showBooking }) {
   const { data, error, reload } = useData('/services/' + service.id, 10000);
   const [education, setEducation] = useState('');
@@ -33,6 +39,7 @@ export function Booking({ service, showBooking }) {
   const blockedForDay = bookingState?.status === 'active_exists';
   const slots = bookingDay?.slots.filter(slot => slot.remaining > 0) || [];
   const selectedSlot = selection?.day === bookingDay?.day && slots.some(slot => slot.start === selection?.start);
+  const ServiceIcon = serviceIcons[service.id];
   async function book(event) {
     event.preventDefault();
     if (!selection || busy) return;
@@ -50,66 +57,109 @@ export function Booking({ service, showBooking }) {
     } finally { setBusy(false); }
   }
 
-  return <div className="workspace">
-    <a className="text-button back" href={showBooking ? '/services/' + service.id : '/services'}><ArrowLeft size={17} /> {showBooking ? 'Live queue' : 'Services'}</a>
-    <h1>{showBooking ? 'Reserve Time' : 'Live Queue'}</h1><p className="intro">{service.name}</p><ErrorNote message={error} />
-    {data ? <>
-      {showBooking ? <form className="panel stack" onSubmit={book}>
-        <h2>Choose your arrival window</h2>
-        <label>Arrival day
-          <select value={bookingDay.day} disabled={Boolean(pendingReservation)} onChange={event => {
-            setChosenDay(event.target.value);
-            setSelection(null);
-            setNotice('');
-          }}>
-            {data.bookingDays.map(({ day }) => <option key={day} value={day}>{day === data.day ? 'Today' : 'Tomorrow'}, {date(day)}</option>)}
-          </select>
-        </label>
-        <Hours>Egypt time</Hours>
-        {data.rooms && <label>Educational system
-          <select required disabled={Boolean(pendingReservation)} value={education} onChange={event => setEducation(event.target.value)}>
-            <option value="">Select your educational system</option>
-            {Object.keys(data.rooms).map(value => <option key={value}>{value}</option>)}
-          </select>
-        </label>}
-        <p className="hours"><MapPin size={17} />{data.rooms ? data.rooms[education] || 'Select your educational system for your room' : service.location}</p>
-        {bookingState?.status === 'rebook_missed' && (
-          <p className="pill" role="status">
-            Rebooking will issue a new QR and mark {bookingState.label} ({windowLabel(bookingState.start, bookingState.end)}) as Replaced.
-          </p>
-        )}
-        {blockedForDay && (
-          <p className="error" role="status">
-            {bookingState.reason}{' '}
-            <a href={'/tickets/' + bookingState.ticketId}>View ticket {bookingState.label}</a>
-          </p>
-        )}
-        <label>Available times
-          <select value={selectedSlot ? selection.start : ''} disabled={blockedForDay || !slots.length || Boolean(pendingReservation)} onChange={event => {
-            setSelection({ start: event.target.value, day: bookingDay.day, requestId: reservationRequestId() });
-            setNotice('');
-          }}>
-            <option value="" disabled>{slots.length ? 'Choose an arrival time' : 'No available times for this day'}</option>
-            {slots.map(slot => <option key={slot.start} value={slot.start}>{windowLabel(slot.start, slot.end)} · {slot.remaining} available</option>)}
-          </select>
-        </label>
-        <ErrorNote message={notice} />
-        {pendingReservation ? (
-          <button className="button primary" disabled={busy}>{busy ? 'Confirming…' : 'Retry confirmation'}</button>
-        ) : (
-          <button className="button primary" disabled={blockedForDay || !selectedSlot || Boolean(data.rooms && !education)}>
-            {bookingState?.status === 'rebook_missed' ? 'Confirm new reservation' : 'Confirm reservation'}
-          </button>
-        )}
-      </form> : <>
-        <section className="queue-display panel">
-          <header><h2>{service.name} Queue</h2><span className="pill">{error ? 'Updates unavailable' : 'Live'}</span></header>
-          <div><strong>{data.nowServing || '—'}</strong><span>Now serving</span></div>
+  return <div className="workspace service-detail-page">
+    <a className="text-button back" href="/services"><ArrowLeft size={17} /> Services</a>
+    <header className="panel service-hub-head">
+      <div className="service-hub-title">
+        <span className="icon-box">{ServiceIcon && <ServiceIcon size={22} />}</span>
+        <div>
+          <h1>{service.name}</h1>
+          <p className="intro">{service.description}</p>
+        </div>
+      </div>
+      {data && (
+        <div className="service-hub-badges">
+          <span className="pill live-pill">{error ? 'Updates paused' : 'Live queue'}</span>
+          <span className="pill">{windowLabel(data.settings.start, data.settings.end)} · Egypt</span>
+        </div>
+      )}
+    </header>
+    <ErrorNote message={error} />
+    {data ? (
+      <div className="service-hub-grid">
+        <section className="stack">
+          <article className="panel queue-compact-card">
+            <div className="queue-compact-top">
+              <div>
+                <span className="queue-compact-eyebrow">Now serving</span>
+                <strong>{data.nowServing || '—'}</strong>
+              </div>
+              <dl className="queue-compact-stats">
+                <div><dt>Ahead</dt><dd>{data.peopleAhead}</dd></div>
+                <div><dt>Est. wait</dt><dd>{data.estimatedMinutes} min</dd></div>
+              </dl>
+            </div>
+            <p className="queue-compact-note"><Clock3 size={14} /> Live estimate — updates as staff call the next ticket.</p>
+          </article>
+
+          <article className="panel service-summary-card">
+            <h2>Quick details</h2>
+            <p className="muted">{serviceHints[service.id]}</p>
+            {data.rooms ? (
+              <ul className="room-routing-compact">
+                <li><span>American, British &amp; IG</span><span className="pill">Room 007</span></li>
+                <li><span>Egyptian Thanaweya Amma</span><span className="pill">Room OOB</span></li>
+              </ul>
+            ) : (
+              <p className="hours"><MapPin size={16} /> {service.location}</p>
+            )}
+          </article>
         </section>
-        <Section title="Queue status"><Metrics status={data} /><p className="muted">Wait times are estimates and update as the queue moves.</p></Section>
-        <a className="button primary" href={'/services/' + service.id + '/book'}>Choose an arrival window</a>
-      </>}
-    </> : !error && <p>Loading queue…</p>}
+
+        <form className="panel stack booking-compact-card" onSubmit={book} aria-label={showBooking ? 'Reserve arrival window' : 'Book arrival window'}>
+          <div className="booking-card-head">
+            <h2>Reserve arrival window</h2>
+            <span className="muted">{slots.length ? `${slots.length} windows open` : 'Full for selected day'}</span>
+          </div>
+          <label>Arrival day
+            <select value={bookingDay.day} disabled={Boolean(pendingReservation)} onChange={event => {
+              setChosenDay(event.target.value);
+              setSelection(null);
+              setNotice('');
+            }}>
+              {data.bookingDays.map(({ day }) => <option key={day} value={day}>{day === data.day ? 'Today' : 'Tomorrow'}, {date(day)}</option>)}
+            </select>
+          </label>
+          {data.rooms && <label>Educational system
+            <select required disabled={Boolean(pendingReservation)} value={education} onChange={event => setEducation(event.target.value)}>
+              <option value="">Select your educational system</option>
+              {Object.keys(data.rooms).map(value => <option key={value}>{value}</option>)}
+            </select>
+          </label>}
+          {data.rooms && education && (
+            <p className="pill"><MapPin size={15} /> Assigned room: {data.rooms[education]}</p>
+          )}
+          {bookingState?.status === 'rebook_missed' && (
+            <p className="pill" role="status">
+              Rebooking issues a new QR and marks {bookingState.label} ({windowLabel(bookingState.start, bookingState.end)}) as Replaced.
+            </p>
+          )}
+          {blockedForDay && (
+            <div className="booking-blocked-box" role="status">
+              <p>{bookingState.reason}</p>
+              <a className="button secondary" href={'/tickets/' + bookingState.ticketId}><Ticket size={16} /> View ticket {bookingState.label}</a>
+            </div>
+          )}
+          <label>Available times
+            <select value={selectedSlot ? selection.start : ''} disabled={blockedForDay || !slots.length || Boolean(pendingReservation)} onChange={event => {
+              setSelection({ start: event.target.value, day: bookingDay.day, requestId: reservationRequestId() });
+              setNotice('');
+            }}>
+              <option value="" disabled>{slots.length ? 'Choose an arrival time' : 'No available times for this day'}</option>
+              {slots.map(slot => <option key={slot.start} value={slot.start}>{windowLabel(slot.start, slot.end)} · {slot.remaining} left</option>)}
+            </select>
+          </label>
+          <ErrorNote message={notice} />
+          {pendingReservation ? (
+            <button className="button primary booking-submit-btn" disabled={busy}>{busy ? 'Confirming…' : 'Retry confirmation'}</button>
+          ) : (
+            <button className="button primary booking-submit-btn" disabled={blockedForDay || !selectedSlot || Boolean(data.rooms && !education)}>
+              {bookingState?.status === 'rebook_missed' ? 'Confirm new reservation' : 'Confirm reservation'}
+            </button>
+          )}
+        </form>
+      </div>
+    ) : !error && <p role="status">Loading queue…</p>}
   </div>;
 }
 
@@ -179,9 +229,13 @@ export function CustomerHome({ campusImage }) {
     <section className="customer-banner">
       <CampusPhoto url={campusImage} caption={false} />
       <div className="customer-banner-copy">
+        <span className="hero-badge">MIU Smart Queue</span>
         <h1>Book your visit. <em>Track your turn.</em></h1>
         <p>Reserve an arrival window and keep your queue ticket ready.</p>
-        <a className="button primary" href="/services">Browse services <ChevronRight size={16} /></a>
+        <div className="hero-meta">
+          <span className="hero-meta-item"><Clock3 size={14} /> 8:30 AM – 3:00 PM · Egypt time</span>
+          <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
+        </div>
       </div>
     </section>
     <ErrorNote message={ticketError || serviceError} />

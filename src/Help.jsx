@@ -1,24 +1,66 @@
-import { ArrowLeft } from 'lucide-react';
-import { Section } from './components.jsx';
+import { ArrowLeft, Building2, Clock3, Mail, Phone, QrCode } from 'lucide-react';
+
+const steps = [
+  { n: '1', title: 'Sign in', text: 'Applicants use their applicant username & password; current students use their @miuegypt.edu.eg Google account.' },
+  { n: '2', title: 'Book a window', text: 'Pick an eligible service, confirm your educational system (for Registrar), and reserve an available arrival window.' },
+  { n: '3', title: 'Scan on arrival', text: 'Open My tickets and show your QR code (or manual code) to the outside usher to join the live queue.' },
+];
 
 export default function Help({ home }) {
-  return <div className="workspace">
-    <a className="text-button back" href={home}><ArrowLeft size={17} /> Home</a>
-    <h1>Smart Queue Help</h1>
-    <Section title="How do I book a visit?">
-      <p>Sign in, open Services, and choose a service. Select an available arrival window and confirm your reservation.</p>
-    </Section>
-    <Section title="Which services can I book?">
-      <p>Accepted applicants can book Registrar or Tuition Payment. For Registrar, select your educational system to see your assigned room. Invited MIU students can book Academic Advising.</p>
-    </Section>
-    <Section title="Where is my ticket?">
-      <p>Open My tickets to see your queue number, arrival window and location. Show the QR code to staff when you arrive. If the QR code is hard to scan, open the manual verification code on the ticket.</p>
-    </Section>
-    <Section title="How can I track my turn?">
-      <p>Open your ticket or the service’s live queue to see the number being served and the estimated wait.</p>
-    </Section>
-    <Section title="What if I need help on campus?">
-      <p>Ask an usher at the service location shown on your ticket.</p>
-    </Section>
+  return <div className="workspace help-page">
+    <a className="text-button back" href={home}><ArrowLeft size={17} /> Back</a>
+
+    <header className="panel help-hero">
+      <div>
+        <span className="eyebrow"><span />Quick Guide</span>
+        <h1>Smart Queue Help</h1>
+        <p className="intro">Everything you need to book an arrival window, track your queue, and check in smoothly on campus.</p>
+      </div>
+      <span className="pill"><Clock3 size={15} /> 8:30 AM – 3:00 PM · Egypt time</span>
+    </header>
+
+    <section className="section" aria-label="How it works">
+      <h2>How it works</h2>
+      <div className="help-steps">
+        {steps.map(step => (
+          <article className="panel help-step" key={step.n}>
+            <span className="help-step-num">{step.n}</span>
+            <h3>{step.title}</h3>
+            <p className="muted">{step.text}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <div className="help-grid">
+      <section className="panel help-info-card">
+        <h2><Building2 size={18} /> Services &amp; Room Routing</h2>
+        <ul className="help-list">
+          <li><strong>Registrar (Applicants):</strong> American, British &amp; IG → <strong>Room 007</strong> · Egyptian Thanaweya Amma → <strong>Room OOB</strong>.</li>
+          <li><strong>Tuition Payment (Applicants):</strong> Finance Office — operates as a separate queue from Registrar.</li>
+          <li><strong>Academic Advising (MIU Students):</strong> For invited students attending with a parent or guardian.</li>
+        </ul>
+      </section>
+
+      <section className="panel help-info-card">
+        <h2><QrCode size={18} /> QR Ticket &amp; Late Arrivals</h2>
+        <ul className="help-list">
+          <li><strong>Single-use QR:</strong> Each booking generates a unique QR code that confirms check-in once. A manual verification code is included on every ticket.</li>
+          <li><strong>Live wait times:</strong> Queue positions and wait times are live estimates and update as staff call the next ticket.</li>
+          <li><strong>Missed your window?</strong> If you arrive late before rebooking, ask the outside usher to admit you. Rebooking for the same service &amp; day opens only after both your window ends and your turn passes (replacing the old QR).</li>
+        </ul>
+      </section>
+    </div>
+
+    <section className="panel help-contact-bar" aria-label="Campus assistance">
+      <div>
+        <strong>Need help on campus?</strong>
+        <p className="muted">Speak with an usher at the location shown on your ticket, or contact MIU directly.</p>
+      </div>
+      <div className="help-contact-links">
+        <a className="button secondary" href="tel:19648"><Phone size={16} /> Hotline 19648</a>
+        <a className="button secondary" href="mailto:miu@miuegypt.edu.eg"><Mail size={16} /> miu@miuegypt.edu.eg</a>
+      </div>
+    </section>
   </div>;
 }

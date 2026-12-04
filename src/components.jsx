@@ -41,7 +41,7 @@ export function Metrics({ status }) {
     <div><Activity /><span>Now serving</span><strong>{status.nowServing || '—'}</strong></div>
   </div>;
 }
-const localCampusImage = '/brand/miu-campus.jpg';
+const localCampusImage = '/brand/miu-campus-wide.png';
 
 export function CampusPhoto({ url, caption = true }) {
   const [failedUrl, setFailedUrl] = useState(null);
