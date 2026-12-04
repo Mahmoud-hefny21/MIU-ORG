@@ -28,9 +28,17 @@ export function Services({ previewRole }) {
       {previewRole && data?.length === 0 && <p>No services available for this role.</p>}
       <div className="service-list">{data?.map(service => {
         const Icon = serviceIcons[service.id] ?? Ticket;
-        if (previewRole) return <article className="account-card" key={service.id}>
-          <span className="icon-box"><Icon /></span><span><strong>{service.name}</strong><small>{service.description}</small></span>
-        </article>;
+        if (previewRole) return <details className="panel stack" key={service.id}>
+          <summary className="account-card">
+            <span className="icon-box"><Icon aria-hidden="true" /></span>
+            <span><strong>{service.name}</strong></span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </summary>
+          {service.description && <p>{service.description}</p>}
+          {service.location && <p><MapPin size={16} aria-hidden="true" /> {service.location}</p>}
+          {service.instructions && <p>{service.instructions}</p>}
+          {service.mode === 'online' && service.onlineUrl && <a href={service.onlineUrl}>Open online service</a>}
+        </details>;
         return <a className="account-card" key={service.id} href={'/services/' + service.id}>
           <span className="icon-box"><Icon /></span><span><strong>{service.name}</strong><small>{service.description}</small></span><ChevronRight size={18} />
         </a>;
