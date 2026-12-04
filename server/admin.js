@@ -1,28 +1,40 @@
 import { roles } from './auth.js';
 import { availability, bookingDays, rooms, services } from './queue.js';
+import { createReservationReport } from './reservation-report.js';
 
-export function mountAdmin(api, { auth, store, queueClock, requireRole }) {
-  api.get('/admin/accounts', requireRole('admin'), async (req, res) => res.json(await auth.accounts()));
-  api.post('/admin/accounts', requireRole('admin'), async (req, res) => res.status(201).json(await auth.createAccount(req.body)));
+export function mountAdmin(api, { queueClock, requireRole }) {
+  api.get('/admin/accounts', requireRole('admin'), async (req, res) => res.json(await req.accountAuth.accounts()));
+  api.post('/admin/accounts', requireRole('admin'), async (req, res) => res.status(201).json(await req.accountAuth.createAccount(req.body)));
   api.put('/admin/accounts/:id/role', requireRole('admin'), async (req, res) => {
-    await auth.setUniversityRole(req.params.id, req.body.role);
+    await req.accountAuth.setUniversityRole(req.params.id, req.body.role);
     res.json({ ok: true });
   });
   api.put('/admin/accounts/:id/password', requireRole('admin'), async (req, res) => {
-    await auth.resetApplicantPassword(req.params.id, req.body.password);
+    await req.accountAuth.resetApplicantPassword(req.params.id, req.body.password);
     res.json({ ok: true });
+  });
+  api.get('/admin/reservations.xlsx', requireRole('admin'), async (req, res) => {
+    const { day } = queueClock();
+    const { tickets } = await req.queueStore.read();
+    const file = await createReservationReport(tickets, day, Boolean(req.user.testRole));
+    const prefix = req.user.testRole ? 'miu-test' : 'miu';
+    res.attachment(`${prefix}-past-reservations-${day}.xlsx`)
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .send(Buffer.from(file));
   });
   api.get('/admin/overview', requireRole('admin'), async (req, res) => {
     const now = queueClock();
-    const state = await store.read();
-    const accounts = await auth.accounts();
-    const summarize = tickets => ({
-      total: tickets.length,
-      booked: tickets.filter(ticket => ticket.status === 'booked').length,
-      waiting: tickets.filter(ticket => ticket.status === 'checked_in').length,
-      called: tickets.filter(ticket => ticket.status === 'called').length,
-      completed: tickets.filter(ticket => ticket.status === 'completed').length,
-    });
+    const [state, accounts] = await Promise.all([req.queueStore.read(), req.accountAuth.accounts()]);
+    const summarize = tickets => {
+      const active = tickets.filter(ticket => ticket.status !== 'replaced');
+      return {
+        total: active.length,
+        booked: active.filter(ticket => ticket.status === 'booked').length,
+        waiting: active.filter(ticket => ticket.status === 'checked_in').length,
+        called: active.filter(ticket => ticket.status === 'called').length,
+        completed: active.filter(ticket => ticket.status === 'completed').length,
+      };
+    };
     res.json({
       history: summarize(state.tickets),
       accounts: Object.fromEntries([...roles, 'disabled']

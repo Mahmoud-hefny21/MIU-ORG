@@ -1,11 +1,62 @@
-export async function api(path, method = 'GET', body) {
-  const response = await fetch('/api' + path, {
-    method, cache: 'no-store',
-    ...(method !== 'GET' && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw Object.assign(new Error(data.error || 'Request failed.'), { status: response.status });
+async function request(path, method = 'GET', body) {
+  try {
+    return await fetch('/api' + path, {
+      method, cache: 'no-store', signal: AbortSignal.timeout(45000),
+      ...(method !== 'GET' && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }),
+    });
+  } catch (error) {
+    throw new Error(error.name === 'TimeoutError'
+      ? 'The request took too long. Try again.'
+      : 'Could not connect to the server. Try again.', { cause: error });
+  }
+}
+
+async function readJson(response) {
+  let data;
+  try {
+    data = await response.json();
+    if (!data || typeof data !== 'object') throw new TypeError('Expected a JSON object or array.');
+  } catch (error) {
+    let message = 'The server returned an invalid response. Try again.';
+    if (response.status >= 500) message = 'The server is temporarily unavailable. Try again.';
+    if (error.name === 'TimeoutError') message = 'The request took too long. Try again.';
+    throw Object.assign(new Error(message), { status: response.status });
+  }
+  if (!response.ok) {
+    const message = typeof data.error === 'string' && data.error ? data.error : 'Request failed.';
+    throw Object.assign(new Error(message), {
+      status: response.status,
+      ...(data.code && { code: data.code }),
+      ...(data.ticket && { ticket: data.ticket }),
+    });
+  }
   return data;
+}
+
+export async function api(path, method = 'GET', body) {
+  return readJson(await request(path, method, body));
+}
+
+export async function downloadExcel(path) {
+  const response = await request(path);
+  if (!response.ok) await readJson(response);
+  const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  if (response.headers.get('Content-Type')?.split(';')[0] !== mime) {
+    throw new Error('The server did not return an Excel file. Try again.');
+  }
+  const file = await response.blob().catch(error => {
+    throw new Error('Could not finish downloading the Excel file. Try again.', { cause: error });
+  });
+  if (!file.size) throw new Error('The Excel file is empty. Try again.');
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(file);
+  const filename = /\bfilename=(?:"([^"]+)"|([^;\s]+))/i.exec(response.headers.get('Content-Disposition') || '');
+  link.href = url;
+  link.download = filename?.[1] || filename?.[2] || 'miu-past-reservations.xlsx';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
 export function reservationRequestId() {

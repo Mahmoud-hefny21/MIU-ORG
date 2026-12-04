@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Bell, ChevronDown, ChevronRight, Headphones, LayoutGrid, LogOut, Ticket, UserRound } from 'lucide-react';
 import { CampusPhoto, ErrorNote, useData } from './components.jsx';
+import { roleLabels } from './role-labels.js';
 
 const customerLinks = [
   { href: '/tickets', label: 'My tickets', Icon: Ticket },
@@ -17,7 +18,7 @@ function AccountLink({ href, label, Icon }) {
   return <a href={href}><span><Icon size={16} /></span>{label}<ChevronRight size={17} className="account-chevron" /></a>;
 }
 
-export function AccountMenu({ user, logout, enablePush }) {
+export function AccountMenu({ user, logout, enablePush, switchTestRole, switchingRole }) {
   const menu = useRef(null);
   useEffect(() => {
     function closeOutside(event) {
@@ -34,25 +35,36 @@ export function AccountMenu({ user, logout, enablePush }) {
     }
   }}>
     <summary aria-label="My account"><Avatar user={user} /><ChevronDown size={14} /></summary>
-    <nav className="account-actions" aria-label="My account">
+    <div className="account-actions">
       <div className="account-menu-heading"><Avatar user={user} /><strong>{user.name}</strong></div>
       {user.role === 'admin' ? <>
         <AccountLink href="/staff/overview" label="Admin Dashboard" Icon={LayoutGrid} />
         <AccountLink href="/staff/accounts" label="Accounts & roles" Icon={UserRound} />
-      </> : <>
+      </> : ['applicant', 'student'].includes(user.role) && <>
         <AccountLink href="/profile" label="My Profile" Icon={UserRound} />
         {customerLinks.map(link => <AccountLink key={link.href} {...link} />)}
       </>}
+      {switchTestRole && <label className="account-test-role">Local test role
+        <select value={user.testRole || ''} disabled={switchingRole} onChange={event => {
+          menu.current.open = false;
+          switchTestRole(event.target.value || null);
+        }}>
+          <option value="">Administrator · live data</option>
+          {Object.entries(roleLabels).filter(([role]) => role !== 'disabled').map(([role, label]) => (
+            <option key={role} value={role}>{label}{role === 'admin' ? ' · test data' : ''}</option>
+          ))}
+        </select>
+      </label>}
       {enablePush && <button onClick={() => { menu.current.open = false; enablePush(); }}><span><Bell size={16} /></span>Enable queue notifications</button>}
       <button onClick={() => { menu.current.open = false; logout(); }}><span><LogOut size={16} /></span>Sign out</button>
-    </nav>
+    </div>
   </details>;
 }
 
 export function Profile({ user, campusImage }) {
   const { data: tickets, error } = useData('/tickets', 10000);
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const upcoming = tickets?.filter(ticket => ticket.day >= today && ticket.status !== 'completed').length;
+  const upcoming = tickets?.filter(ticket => ticket.day >= today && ticket.status !== 'completed' && ticket.status !== 'replaced').length;
   const completed = tickets?.filter(ticket => ticket.status === 'completed').length;
 
   return <div className="workspace profile-page panel">

@@ -2,18 +2,33 @@ import express from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
-import QRCode from 'qrcode';
 import { fileURLToPath } from 'node:url';
 import { createStore, databaseSettings } from './store.js';
 import { createAuth, publicUser } from './auth.js';
 import { mountAdmin } from './admin.js';
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
-import { availability, bookingDays, cairoNow, callNext, checkIn, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
+import { renderTicketQr } from './qr.js';
+import { availability, bookingDays, cairoNow, callNext, checkIn, dayBookingState, initialState, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
 
 export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
   const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
-  const auth = createAuth({ pool: store.pool, accounts, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
+  const localTestEmail = env.NODE_ENV !== 'production' && !env.VERCEL && !env.API_PROXY_SECRET && !env.API_UPSTREAM_URL
+    ? env.LOCAL_TEST_ADMIN_EMAIL?.trim().toLowerCase() : undefined;
+  const auth = createAuth({ pool: store.pool, accounts, localTestEmail, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
+  let testState = initialState();
+  const testStore = {
+    read: async () => structuredClone(testState),
+    change: async mutate => {
+      const nextState = structuredClone(testState);
+      const result = mutate(nextState);
+      testState = nextState;
+      return result;
+    },
+  };
+  const testAuth = createAuth({ accounts: [
+    { id: 'local-test-admin', email: localTestEmail, display_name: 'Local test administrator', role: 'admin' },
+  ] });
   const push = createPush(pushSettings(env));
   const app = express();
   const api = express.Router();
@@ -39,9 +54,12 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     requireCondition(candidate.length === proxyKey.length && timingSafeEqual(candidate, proxyKey), 'Access denied.', 403);
     next();
   });
-  api.use(express.json({ limit: '16kb' }));
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    next();
+  });
+  api.use(express.json({ limit: '16kb' }));
+  api.use((req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method)) {
       requireCondition(origins.includes(req.get('origin')) && req.is('application/json'), 'Invalid request origin or content type.', 403);
       requireCondition(req.body && typeof req.body === 'object' && !Array.isArray(req.body), 'Provide a JSON object.');
@@ -69,25 +87,42 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     await auth.logout(req, res);
     res.json({ ok: true });
   });
+  if (localTestEmail) {
+    api.post('/session/test-role', async (req, res) => {
+      requireCondition(
+        req.get('origin') === 'http://localhost:5173' || req.get('origin') === 'http://localhost:' + (env.PORT || 3001),
+        'Role testing is available on localhost.', 403,
+      );
+      res.json({ user: await auth.switchTestRole(req, req.body.role) });
+    });
+  }
 
   api.use(async (req, res, next) => {
     req.user = await auth.read(req);
     requireCondition(req.user, 'Sign in to continue.', 401);
+    req.queueStore = req.user.testRole ? testStore : store;
+    req.accountAuth = req.user.testRole ? testAuth : auth;
     next();
   });
   const requireRole = (...roles) => (req, res, next) => {
     requireCondition(roles.includes(req.user.role), 'You do not have access to this action.', 403);
     next();
   };
-  mountAdmin(api, { auth, store, queueClock, requireRole });
+  mountAdmin(api, { queueClock, requireRole });
   const serviceKey = req => {
     const key = req.params.service;
     requireCondition(Object.hasOwn(services, key), 'Unknown service.', 404);
     return key;
   };
   const serializeTicket = (state, ticket) => {
-    const { token, id, service, label, day, start, end, room, status } = ticket;
-    return { token, id, service, label, day, start, end, room, status, ...queueStatus(state, service, day, ticket) };
+    const { token, id, service, label, day, start, end, room, status, checkedInAt, admittedLate, replacedAt } = ticket;
+    return {
+      token, id, service, label, day, start, end, room, status,
+      ...(checkedInAt && { checkedInAt }),
+      ...(admittedLate && { admittedLate }),
+      ...(replacedAt && { replacedAt }),
+      ...queueStatus(state, service, day, ticket),
+    };
   };
   api.get('/services', (req, res) => res.json(Object.entries(services)
     .filter(([, service]) => service.role === req.user.role).map(([id, service]) => ({ id, ...service }))));
@@ -95,34 +130,38 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const key = serviceKey(req);
     requireCondition(services[key].role === req.user.role, 'Service unavailable for this account.', 403);
     const now = queueClock();
-    const state = await store.read();
+    const state = await req.queueStore.read();
     res.json({ day: now.day, settings: state.settings[key], slots: availability(state, key, now),
-      bookingDays: bookingDays(now).map(day => ({ day: day.day, slots: availability(state, key, day) })),
+      bookingDays: bookingDays(now).map(day => ({
+        day: day.day,
+        slots: availability(state, key, day),
+        bookingState: dayBookingState(state, req.user, key, day.day, now),
+      })),
       rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day) });
   });
   api.post('/services/:service/reservations', async (req, res) => {
-    const ticket = await store.change(state => reserve(state, req.user, serviceKey(req), req.body, queueClock()));
+    const ticket = await req.queueStore.change(state => reserve(state, req.user, serviceKey(req), req.body, queueClock()));
     res.status(201).json({ id: ticket.id });
   });
   api.get('/tickets', async (req, res) => {
-    const state = await store.read();
+    const state = await req.queueStore.read();
     res.json(state.tickets.filter(item => item.accountId === req.user.id).reverse().map(ticket => serializeTicket(state, ticket)));
   });
   api.get('/tickets/:id/qr', async (req, res) => {
-    const state = await store.read();
+    const state = await req.queueStore.read();
     const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
     requireCondition(ticket, 'Ticket not found.', 404);
-    res.type('png').send(await QRCode.toBuffer(ticket.token, { scale: 8, margin: 4, errorCorrectionLevel: 'M' }));
+    res.type('png').send(await renderTicketQr(ticket.token));
   });
-  api.get('/push', (req, res) => res.json({ alias: push.alias(req.user.id) }));
+  api.get('/push', (req, res) => res.json({ alias: req.user.testRole ? null : push.alias(req.user.id) }));
   api.post('/operations/check-in', requireRole('outside', 'admin'), async (req, res) => {
-    const { code, note = '' } = req.body;
+    const { code, note = '', admitLate = false } = req.body;
     requireCondition(typeof code === 'string' && typeof note === 'string' && note.length <= 300, 'Enter a valid ticket code and note.');
-    const ticket = await store.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock()));
-    res.json({ label: ticket.label, name: ticket.name, room: ticket.room });
+    const ticket = await req.queueStore.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock(), { admitLate: Boolean(admitLate) }));
+    res.json({ label: ticket.label, name: ticket.name, room: ticket.room, checkedInAt: ticket.checkedInAt, admittedLate: Boolean(ticket.admittedLate) });
   });
   api.get('/operations', requireRole('outside', ...handoffRoles, 'advising_staff', 'finance_staff'), async (req, res) => {
-    const state = await store.read();
+    const state = await req.queueStore.read();
     const { day } = queueClock();
     const tickets = state.tickets.filter(ticket => ticket.day === day);
     const handoffs = handoffRoles.includes(req.user.role)
@@ -137,7 +176,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     res.json({ day, handoffs, queues });
   });
   api.post('/operations/handoff/:id', requireRole(...Object.keys(usherRooms), 'admin'), async (req, res) => {
-    await store.change(state => {
+    await req.queueStore.change(state => {
       const ticket = state.tickets.find(item => item.id === req.params.id && item.day === queueClock().day && item.handoff);
       requireCondition(ticket && canSeeRoom(req.user.role, ticket.room), 'Handoff unavailable.', 404);
       const progression = { received: 'preparing', preparing: 'ready' };
@@ -149,12 +188,12 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   api.post('/operations/queues/:service/next', requireRole(...Object.keys(staffQueues)), async (req, res) => {
     const key = serviceKey(req);
     requireCondition(canCallQueue(req.user.role, key), 'You do not have access to this service queue.', 403);
-    const ticket = await store.change(state => callNext(state, key, req.body.currentId, queueClock()));
-    await push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
+    const ticket = await req.queueStore.change(state => callNext(state, key, req.body.currentId, queueClock()));
+    if (!req.user.testRole) await push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
     res.json({ nowServing: ticket?.label || null });
   });
   api.put('/operations/queues/:service/settings', requireRole('admin'), async (req, res) => {
-    res.json(await store.change(state => updateSettings(state, serviceKey(req), req.body, queueClock())));
+    res.json(await req.queueStore.change(state => updateSettings(state, serviceKey(req), req.body, queueClock())));
   });
   api.use((req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
   const clientDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -166,7 +205,14 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     if (res.headersSent) return next(error);
     const status = error.status || 500;
     if (status === 500) console.error(error);
-    res.status(status).json({ error: status === 500 ? 'An unexpected error occurred.' : error.message });
+    let message = error.message;
+    if (error.type === 'entity.parse.failed') message = 'Send a valid JSON request.';
+    if (status === 500) message = 'An unexpected error occurred.';
+    res.status(status).json({
+      error: message,
+      ...(status < 500 && error.code && { code: error.code }),
+      ...(status < 500 && error.ticket && { ticket: error.ticket }),
+    });
   });
   return app;
 }

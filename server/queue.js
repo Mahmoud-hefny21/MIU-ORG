@@ -30,6 +30,62 @@ export function requireCondition(ok, message, status = 400) {
 const minutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 const timeLabel = value => [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, '0')).join(':');
 const dayTickets = (state, service, day) => state.tickets.filter(ticket => ticket.service === service && ticket.day === day);
+const activeDayTickets = (state, service, day) => dayTickets(state, service, day).filter(ticket => ticket.status !== 'replaced');
+
+function uniqueToken(state) {
+  const used = new Set(state.tickets.map(ticket => ticket.token).filter(Boolean));
+  let token = randomUUID();
+  while (used.has(token)) token = randomUUID();
+  return token;
+}
+
+export function hasTurnPassed(state, ticket) {
+  const tickets = dayTickets(state, ticket.service, ticket.day);
+  const maxCalledNumber = tickets.reduce(
+    (max, item) => (['called', 'completed'].includes(item.status) ? Math.max(max, item.number || 0) : max),
+    0,
+  );
+  return maxCalledNumber > ticket.number;
+}
+
+export function canRebookMissed(state, ticket, now = cairoNow()) {
+  if (!ticket || ticket.status !== 'booked') return false;
+  const windowEnded = now.day === ticket.day && now.minute >= minutes(ticket.end);
+  return windowEnded && hasTurnPassed(state, ticket);
+}
+
+export function dayBookingState(state, user, key, day, now = cairoNow()) {
+  const existing = activeDayTickets(state, key, day).find(ticket => ticket.accountId === user.id);
+  if (!existing) return { status: 'available' };
+  if (existing.status === 'booked') {
+    if (canRebookMissed(state, existing, now)) {
+      return { status: 'rebook_missed', ticketId: existing.id, label: existing.label, start: existing.start, end: existing.end };
+    }
+    const windowEnded = now.day === existing.day && now.minute >= minutes(existing.end);
+    return {
+      status: 'active_exists',
+      ticketId: existing.id,
+      label: existing.label,
+      reason: windowEnded
+        ? 'Your queue turn has not passed yet. Check in for your original reservation or wait until your turn passes to rebook.'
+        : 'You already have an active reservation for this service on this date. Rebooking is available only after your arrival window ends and your queue turn passes.',
+    };
+  }
+  if (['checked_in', 'called'].includes(existing.status)) {
+    return {
+      status: 'active_exists',
+      ticketId: existing.id,
+      label: existing.label,
+      reason: 'You are already checked in for this service on this date.',
+    };
+  }
+  return {
+    status: 'active_exists',
+    ticketId: existing.id,
+    label: existing.label,
+    reason: 'You have already completed this service on this date.',
+  };
+}
 
 export function bookingDays(clock) {
   const next = new Date(clock.day + 'T00:00:00Z');
@@ -41,7 +97,7 @@ export function updateSettings(state, key, { start, end, capacity }, clock = cai
   const valid = value => typeof value === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
   requireCondition(Object.hasOwn(services, key) && valid(start) && valid(end) && minutes(end) - minutes(start) >= 30 &&
     Number.isInteger(capacity) && capacity >= 1 && capacity <= 100, 'Enter valid hours and capacity (1–100).');
-  const existing = bookingDays(clock).flatMap(({ day }) => dayTickets(state, key, day));
+  const existing = bookingDays(clock).flatMap(({ day }) => activeDayTickets(state, key, day));
   const used = new Map();
   for (const ticket of existing) {
     const offset = minutes(ticket.start) - minutes(start);
@@ -57,7 +113,7 @@ export function updateSettings(state, key, { start, end, capacity }, clock = cai
 
 export function availability(state, key, { day, minute }) {
   const { start, end, capacity } = state.settings[key];
-  const booked = dayTickets(state, key, day);
+  const booked = activeDayTickets(state, key, day);
   const slots = [];
   for (let startAt = minutes(start); startAt + 30 <= minutes(end); startAt += 30) {
     const startTime = timeLabel(startAt);
@@ -79,35 +135,76 @@ export function queueStatus(state, key, day, ticket) {
   return { peopleAhead: ahead, estimatedMinutes: Math.ceil(ahead * average), nowServing: current?.label || null };
 }
 
-export function reserve(state, user, key, input, clock = cairoNow()) {
+export function reserve(state, user, key, input, clock = cairoNow(), timestamp = Date.now()) {
   requireCondition(Object.hasOwn(services, key) && services[key].role === user.role, 'Service unavailable for this account.', 403);
+  requireCondition(typeof input.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(input.requestId), 'Invalid reservation request.');
   const booked = dayTickets(state, key, input.day);
   const existing = booked.find(ticket => ticket.accountId === user.id && ticket.requestId === input.requestId);
   if (existing) return existing;
-  requireCondition(typeof input.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(input.requestId), 'Invalid reservation request.');
   const bookingDay = bookingDays(clock).find(({ day }) => day === input.day);
   requireCondition(bookingDay, 'You can book for today or tomorrow.', 409);
-  requireCondition(key !== 'registrar' || Object.hasOwn(rooms, input.education), 'Select your educational system.');
+  requireCondition(key !== 'registrar' || (typeof input.education === 'string' && Object.hasOwn(rooms, input.education)),
+    'Select your educational system.');
   const slot = availability(state, key, bookingDay).find(item => item.start === input.start);
   requireCondition(slot?.remaining, 'This window is no longer available. Select another time.', 409);
+
+  const previous = booked.find(ticket => ticket.accountId === user.id && ticket.status !== 'replaced');
+  if (previous) {
+    if (previous.status === 'booked') {
+      const windowEnded = clock.day === previous.day && clock.minute >= minutes(previous.end);
+      const turnPassed = hasTurnPassed(state, previous);
+      requireCondition(
+        windowEnded && turnPassed,
+        windowEnded
+          ? 'Your queue turn has not passed yet. Check in for your original reservation or wait until your turn passes to rebook.'
+          : 'You already have an active reservation for this service on this date. Rebooking is available only after your arrival window ends and your queue turn passes.',
+        409,
+      );
+    } else if (['checked_in', 'called'].includes(previous.status)) {
+      requireCondition(false, 'You are already checked in for this service on this date.', 409);
+    } else {
+      requireCondition(false, 'You have already completed this service on this date.', 409);
+    }
+  }
+
   const number = booked.reduce((max, ticket) => Math.max(max, ticket.number), 0) + 1;
   const ticket = {
-    id: randomUUID(), token: randomUUID(), requestId: input.requestId, accountId: user.id,
+    id: randomUUID(), token: uniqueToken(state), requestId: input.requestId, accountId: user.id,
     name: user.display_name, service: key, number, label: services[key].prefix + String(number).padStart(3, '0'),
     day: bookingDay.day, start: slot.start, end: slot.end,
     room: key === 'registrar' ? rooms[input.education] : services[key].location,
     education: key === 'registrar' ? input.education : null, status: 'booked', handoff: null,
   };
+  if (previous) {
+    previous.status = 'replaced';
+    previous.replacedAt = timestamp;
+    previous.replacedBy = ticket.id;
+    ticket.replaces = previous.id;
+  }
   state.tickets.push(ticket);
   return ticket;
 }
 
-export function checkIn(state, token, note, clock = cairoNow()) {
+export function checkIn(state, token, note, clock = cairoNow(), { admitLate = false, timestamp = Date.now() } = {}) {
   const ticket = state.tickets.find(item => item.token === token && item.day === clock.day);
   requireCondition(ticket, 'No ticket for today matched this code.', 404);
+  requireCondition(ticket.status !== 'replaced', 'This ticket was replaced by a newer reservation and cannot be used for check-in.', 409);
   requireCondition(ticket.status === 'booked', 'This ticket has already been checked in.', 409);
+  const isLate = clock.minute >= minutes(ticket.end);
+  if (isLate && !admitLate) {
+    throw Object.assign(
+      new Error('This reservation’s arrival window has ended. Choose Admit late arrival to add them to the live queue.'),
+      {
+        status: 409,
+        code: 'LATE_ARRIVAL',
+        ticket: { label: ticket.label, name: ticket.name, room: ticket.room, start: ticket.start, end: ticket.end },
+      },
+    );
+  }
   ticket.status = 'checked_in';
+  ticket.checkedInAt = timestamp;
   ticket.note = note;
+  if (isLate) ticket.admittedLate = true;
   if (ticket.service === 'registrar') ticket.handoff = 'received';
   return ticket;
 }

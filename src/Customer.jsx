@@ -29,6 +29,8 @@ export function Booking({ service, showBooking }) {
   const [pendingReservation, setPendingReservation] = useState(null);
   const [chosenDay, setChosenDay] = useState('');
   const bookingDay = data?.bookingDays.find(item => item.day === chosenDay) || data?.bookingDays[0];
+  const bookingState = bookingDay?.bookingState;
+  const blockedForDay = bookingState?.status === 'active_exists';
   const slots = bookingDay?.slots.filter(slot => slot.remaining > 0) || [];
   const selectedSlot = selection?.day === bookingDay?.day && slots.some(slot => slot.start === selection?.start);
   async function book(event) {
@@ -71,8 +73,19 @@ export function Booking({ service, showBooking }) {
           </select>
         </label>}
         <p className="hours"><MapPin size={17} />{data.rooms ? data.rooms[education] || 'Select your educational system for your room' : service.location}</p>
+        {bookingState?.status === 'rebook_missed' && (
+          <p className="pill" role="status">
+            Rebooking will issue a new QR and mark {bookingState.label} ({windowLabel(bookingState.start, bookingState.end)}) as Replaced.
+          </p>
+        )}
+        {blockedForDay && (
+          <p className="error" role="status">
+            {bookingState.reason}{' '}
+            <a href={'/tickets/' + bookingState.ticketId}>View ticket {bookingState.label}</a>
+          </p>
+        )}
         <label>Available times
-          <select value={selectedSlot ? selection.start : ''} disabled={!slots.length || Boolean(pendingReservation)} onChange={event => {
+          <select value={selectedSlot ? selection.start : ''} disabled={blockedForDay || !slots.length || Boolean(pendingReservation)} onChange={event => {
             setSelection({ start: event.target.value, day: bookingDay.day, requestId: reservationRequestId() });
             setNotice('');
           }}>
@@ -84,7 +97,9 @@ export function Booking({ service, showBooking }) {
         {pendingReservation ? (
           <button className="button primary" disabled={busy}>{busy ? 'Confirming…' : 'Retry confirmation'}</button>
         ) : (
-          <button className="button primary" disabled={!selectedSlot || Boolean(data.rooms && !education)}>Confirm reservation</button>
+          <button className="button primary" disabled={blockedForDay || !selectedSlot || Boolean(data.rooms && !education)}>
+            {bookingState?.status === 'rebook_missed' ? 'Confirm new reservation' : 'Confirm reservation'}
+          </button>
         )}
       </form> : <>
         <section className="queue-display panel">
@@ -98,13 +113,14 @@ export function Booking({ service, showBooking }) {
   </div>;
 }
 
-const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', completed: 'Completed' };
+const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', completed: 'Completed', replaced: 'Replaced' };
+const checkInClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
 export function Tickets({ focused }) {
   const { data, error } = useData('/tickets', 10000);
   const [past, setPast] = useState(false);
   const active = focused ? data?.find(ticket => ticket.id === focused) : null;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const visibleTickets = data?.filter(ticket => (ticket.status === 'completed' || ticket.day < today) === past);
+  const visibleTickets = data?.filter(ticket => (ticket.status === 'completed' || ticket.status === 'replaced' || ticket.day < today) === past);
   return <div className="workspace">
     {focused && <a className="text-button back" href="/tickets"><ArrowLeft size={17} /> My tickets</a>}
     <h1>{focused ? 'Digital ticket' : 'My tickets'}</h1>
@@ -129,16 +145,23 @@ export function Tickets({ focused }) {
     </>}
     {active && <>
       <div className="ticket panel">
-        <span className="ticket-check"><Check size={28} /></span>
+        {active.status !== 'replaced' && <span className="ticket-check"><Check size={28} /></span>}
         <span className="pill">{statuses[active.status]}</span>
         <h2>{serviceNames[active.service]}</h2><strong className="ticket-number">{active.label}</strong>
-        <div className="qr"><img src={'/api/tickets/' + active.id + '/qr'} alt={'Arrival verification QR for ticket ' + active.label} /></div>
+        {active.status === 'replaced' ? (
+          <p className="error" role="status">This ticket was replaced by a newer reservation and can no longer be used for check-in.</p>
+        ) : (
+          <div className="qr"><img src={'/api/tickets/' + active.id + '/qr'} alt={'Arrival verification QR for ticket ' + active.label} /></div>
+        )}
         <Hours>{date(active.day)} · {windowLabel(active.start, active.end)}</Hours>
         <p className="hours"><MapPin size={17} />{active.room}</p>
-        <a className="button primary" href={'/api/tickets/' + active.id + '/qr'} download={active.label + '-QR.png'}><Download size={17} /> Download QR</a>
-        <details><summary><QrCode size={16} /> Manual verification code</summary><code>{active.token}</code></details>
+        {active.checkedInAt && <p className="muted">Checked in at {checkInClock.format(new Date(active.checkedInAt))}{active.admittedLate ? ' (late arrival)' : ''}</p>}
+        {active.status !== 'replaced' && <>
+          <a className="button primary" href={'/api/tickets/' + active.id + '/qr'} download={active.label + '-QR.png'}><Download size={17} /> Download QR</a>
+          <details><summary><QrCode size={16} /> Manual verification code</summary><code>{active.token}</code></details>
+        </>}
       </div>
-      <Section title="Queue status"><Metrics status={active} /><p className="muted"><Clock3 size={15} /> Wait times are estimates.</p></Section>
+      {active.status !== 'replaced' && <Section title="Queue status"><Metrics status={active} /><p className="muted"><Clock3 size={15} /> Wait times are estimates.</p></Section>}
     </>}
     {!data && !error && <p>Loading tickets…</p>}
   </div>;
@@ -149,7 +172,7 @@ export function CustomerHome({ campusImage }) {
   const { data: services, error: serviceError } = useData('/services');
   const reservationList = useRef(null);
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const active = (tickets || []).filter(ticket => ticket.status !== 'completed' && ticket.day >= today)
+  const active = (tickets || []).filter(ticket => ticket.status !== 'completed' && ticket.status !== 'replaced' && ticket.day >= today)
     .sort((a, b) => Number(b.status === 'called') - Number(a.status === 'called') ||
       (a.day + a.start).localeCompare(b.day + b.start));
   return <div className="workspace customer-home">

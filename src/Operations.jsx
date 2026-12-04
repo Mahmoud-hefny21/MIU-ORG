@@ -11,10 +11,13 @@ export default function Operations({ user, view, embedded = false }) {
   const { data, error, reload } = useData('/operations', 10000);
   const [notice, setNotice] = useState('');
 
-  async function submit(path, method, body) {
+  async function submit(path, method, body, { onError } = {}) {
     setNotice('');
     try { return await api(path, method, body); }
-    catch (error) { setNotice(error.message); return null; }
+    catch (error) {
+      if (!onError?.(error)) setNotice(error.message);
+      return null;
+    }
     finally { reload(); }
   }
 

@@ -1,4 +1,28 @@
 @layer app {
   .usher-form { max-width: 620px; }
-  .usher-form .pill { max-width: 100%; flex-wrap: wrap; }
+  .usher-form .pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    background: var(--status-ok-bg);
+    color: var(--status-ok-text);
+    border-color: var(--status-ok-border);
+  }
+  .late-arrival-box {
+    display: grid;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+    border-left: 4px solid var(--accent);
+    border-radius: 12px;
+    background: var(--soft);
+  }
+  .late-arrival-box strong { color: var(--brand); font-size: .96rem; }
+  .late-arrival-box p { font-size: .88rem; }
+  .late-arrival-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
 }

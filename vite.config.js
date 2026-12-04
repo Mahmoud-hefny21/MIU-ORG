@@ -2,6 +2,7 @@
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { ServerResponse } from 'node:http';
 
 function pwaWorker() {
   return {
@@ -26,7 +27,19 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       headers: { 'Referrer-Policy': 'no-referrer-when-downgrade' },
-      proxy: { '/api': 'http://127.0.0.1:' + PORT },
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:' + PORT,
+          changeOrigin: true,
+          configure(proxy) {
+            proxy.on('error', (_error, _request, response) => {
+              if (!(response instanceof ServerResponse) || response.headersSent || response.writableEnded) return;
+              response.writeHead(503, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+              response.end(JSON.stringify({ error: 'The server is temporarily unavailable. Try again.' }));
+            });
+          },
+        },
+      },
     },
   };
 });

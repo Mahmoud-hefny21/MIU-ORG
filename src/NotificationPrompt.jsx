@@ -3,15 +3,20 @@ import './notification-prompt.css';
 
 const reminderKey = 'miu-push-reminder-at';
 const reminderDelay = 7 * 24 * 60 * 60 * 1000;
+let nextReminder = 0;
 
 export function shouldOfferNotifications(sdk) {
+  try { nextReminder = Math.max(nextReminder, Number(localStorage.getItem(reminderKey)) || 0); }
+  catch { /* Keep the reminder for the current page if storage is unavailable. */ }
   return sdk.Notifications.isPushSupported() &&
     sdk.Notifications.permissionNative !== 'denied' && !sdk.User.PushSubscription.optedIn &&
-    Date.now() >= Number(localStorage.getItem(reminderKey));
+    Date.now() >= nextReminder;
 }
 
 export function postponeNotifications() {
-  localStorage.setItem(reminderKey, String(Date.now() + reminderDelay));
+  nextReminder = Date.now() + reminderDelay;
+  try { localStorage.setItem(reminderKey, String(nextReminder)); }
+  catch { /* The current page still respects the dismissal. */ }
 }
 
 export default function NotificationPrompt({ onAllow, onLater, busy }) {

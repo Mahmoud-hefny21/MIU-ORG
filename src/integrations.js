@@ -30,8 +30,17 @@ export function loadGoogle() {
     const script = document.createElement('script');
     script.src = 'https://accounts.google.com/gsi/client';
     script.async = true;
-    script.onload = () => resolve(window.google.accounts.id);
-    script.onerror = () => { googlePromise = null; reject(new Error('Could not load Google Sign-In.')); };
+    function failed() {
+      googlePromise = null;
+      script.remove();
+      reject(new Error('Could not load Google Sign-In.'));
+    }
+    script.onload = () => {
+      const sdk = window.google?.accounts?.id;
+      if (sdk) resolve(sdk);
+      else failed();
+    };
+    script.onerror = failed;
     document.head.appendChild(script);
   });
   return googlePromise;

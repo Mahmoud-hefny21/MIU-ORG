@@ -1,16 +1,11 @@
 import { useState } from 'react';
-import { ChartNoAxesColumn, ClipboardCheck, LayoutList, ScanLine, UsersRound } from 'lucide-react';
-import { api, date } from './api.js';
+import { ChartNoAxesColumn, ClipboardCheck, Download, LayoutList, RefreshCw, ScanLine, UsersRound } from 'lucide-react';
+import { api, date, downloadExcel } from './api.js';
 import { ErrorNote, Section, useData } from './components.jsx';
 import Operations from './Operations.jsx';
+import { roleLabels as roles } from './role-labels.js';
 import './admin.css';
 
-const roles = {
-  applicant: 'Applicant', student: 'MIU Student', outside: 'Outside Usher',
-  inside_007: 'Usher · Room 007', inside_oob: 'Usher · Room OOB',
-  registrar: 'Registrar Staff', advising_staff: 'Academic Advising Staff', finance_staff: 'Tuition Payment Staff',
-  admin: 'Administrator', disabled: 'Disabled',
-};
 const pages = { overview: [ChartNoAxesColumn, 'Overview'], accounts: [UsersRound, 'Accounts & roles'],
   queues: [LayoutList, 'Service queues'], arrivals: [ScanLine, 'Arrivals'], handoff: [ClipboardCheck, 'Handoffs'] };
 
@@ -95,32 +90,68 @@ function Accounts() {
   </section>;
 }
 
-function Stats({ items }) {
-  return <dl className="dashboard-stats">{items.map(([label, value]) => <div className="panel" key={label}>
+function Stats({ items, className = '' }) {
+  return <dl className={`dashboard-stats ${className}`}>{items.map(([label, value]) => <div className="panel" key={label}>
     <dt>{label}</dt><dd>{value}</dd>
   </div>)}</dl>;
 }
 
 function Overview() {
-  const { data, error } = useData('/admin/overview', 10000);
-  const [tomorrow, setTomorrow] = useState(false);
-  const day = data?.days[Number(tomorrow)];
-  return <section className="admin-content">
-    <h1>Administration dashboard</h1>
+  const { data, error, reload } = useData('/admin/overview', 10000);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const day = data?.days.find(day => day.day === selectedDate) || data?.days[0];
+  const completed = data?.history.completed || 0;
+  const total = data?.history.total || 0;
+  async function exportReservations() {
+    setExporting(true);
+    setExportError('');
+    try { await downloadExcel('/admin/reservations.xlsx'); }
+    catch (error) { setExportError(error.message); }
+    finally { setExporting(false); }
+  }
+
+  return <section className="admin-content dashboard-overview">
+    <header className="dashboard-header panel">
+      <h1>Administration overview</h1>
+      <div className="dashboard-header-actions">
+        {day && <label className="dashboard-day">Report date
+          <select value={day.day} onChange={event => setSelectedDate(event.target.value)}>
+            {data.days.map(({ day }, index) => <option key={day} value={day}>{index === 0 ? 'Today' : 'Tomorrow'} · {date(day)}</option>)}
+          </select>
+        </label>}
+        <button className="button secondary dashboard-export" type="button" disabled={exporting} onClick={exportReservations}>
+          <Download size={17} aria-hidden="true" /> {exporting ? 'Preparing Excel…' : 'Download past reservations'}
+        </button>
+      </div>
+    </header>
+    <ErrorNote message={exportError} />
     <ErrorNote message={error} />
+    {error && <button className="text-button" type="button" onClick={reload}><RefreshCw size={16} aria-hidden="true" /> Refresh overview</button>}
+    {!day && !error && <p role="status">Loading overview…</p>}
     {day && <>
-      <label className="dashboard-day">Report date<select value={String(tomorrow)} onChange={event => setTomorrow(event.target.value === 'true')}>
-        {data.days.map(({ day }, index) => <option key={day} value={String(Boolean(index))}>{date(day)}</option>)}
-      </select></label>
-      <Stats items={[[ 'Reservations', day.total ], [ 'Booked', day.booked ], [ 'Waiting', day.waiting ], [ 'Now serving', day.called ], [ 'Completed', day.completed ]]} />
+      <Stats className="dashboard-summary" items={[[ 'Reservations', day.total ], [ 'Booked', day.booked ],
+        [ 'Waiting', day.waiting ], [ 'Now serving', day.called ], [ 'Completed', day.completed ]]} />
       <Section title="Service activity"><div className="dashboard-services">{day.services.map(service => <article className="panel stack" key={service.key}>
-        <h3>{service.name}</h3>
-        <div className="dashboard-progress" role="progressbar" aria-label={service.name + ' completion'} aria-valuenow={service.completed} aria-valuemin={0} aria-valuemax={Math.max(1, service.total)}><span style={{ width: (service.total ? 100 * service.completed / service.total : 0) + '%' }} /></div>
-        <p>{service.completed} of {service.total} completed</p><p>{service.waiting} waiting · {service.called} serving</p><p>{service.remaining} places available</p>
+        <div className="dashboard-service-heading"><h3>{service.name}</h3><span className="muted">{service.completed}/{service.total} complete</span></div>
+        <progress className="dashboard-progress" aria-label={service.name + ' completion'} value={service.completed} max={Math.max(1, service.total)} />
+        <dl className="dashboard-service-metrics">
+          <div><dt>Waiting</dt><dd>{service.waiting}</dd></div>
+          <div><dt>Serving</dt><dd>{service.called}</dd></div>
+          <div><dt>Available</dt><dd>{service.remaining}</dd></div>
+        </dl>
       </article>)}</div></Section>
-      <Section title="Registrar rooms"><Stats items={day.rooms.map(room => [room.room + ' reservations', room.total])} /></Section>
-      <Section title="All-time activity"><Stats items={[[ 'Reservations', data.history.total ], [ 'Completed', data.history.completed ], [ 'Completion rate', (data.history.total ? Math.round(data.history.completed * 100 / data.history.total) : 0) + '%' ]]} /></Section>
-      <Section title="Accounts by role"><Stats items={Object.entries(data.accounts).map(([role, count]) => [roles[role], count])} /></Section>
+      <div className="dashboard-details">
+        <Section title="Registrar room reservations"><Stats items={day.rooms.map(room => [room.room, room.total])} /></Section>
+        <Section title="All-time activity"><Stats items={[[ 'Reservations', total ], [ 'Completed', completed ],
+          [ 'Completion rate', (total ? Math.round(completed * 100 / total) : 0) + '%' ]]} /></Section>
+      </div>
+      <Section title="Accounts by role">
+        <dl className="dashboard-role-counts panel">{Object.entries(data.accounts).map(([role, count]) => (
+          <div key={role}><dt>{roles[role] || role}</dt><dd>{count}</dd></div>
+        ))}</dl>
+      </Section>
     </>}
   </section>;
 }
@@ -128,7 +159,12 @@ function Overview() {
 export default function Admin({ user, view }) {
   return <div className="admin-workspace">
     <nav className="admin-navigation" aria-label="Administration">
-      {Object.entries(pages).map(([id, [Icon, label]]) => <a key={id} href={'/staff/' + id} aria-current={id === view ? 'page' : undefined}><Icon size={18} />{label}</a>)}
+      {Object.entries(pages).map(([id, [Icon, label]]) => (
+        <a key={id} href={'/staff/' + id} aria-current={id === view ? 'page' : undefined}>
+          <Icon size={18} aria-hidden="true" />
+          <span>{label}</span>
+        </a>
+      ))}
     </nav>
     {view === 'overview' ? <Overview /> : view === 'accounts' ? <Accounts /> : <Operations user={user} view={view} embedded />}
   </div>;
