@@ -72,7 +72,8 @@ function App() {
     let active = true;
     getPush(config.pushAppId).then(async sdk => {
       if (!active || !sdk.Notifications.isPushSupported()) return;
-      setPushSdk(sdk);
+      // OneSignal can expose a class, which React would otherwise call as a state updater.
+      setPushSdk(() => sdk);
       setOfferPush(shouldOfferNotifications(sdk));
       if (sdk.User.PushSubscription.optedIn) {
         const { alias } = await api('/push');
