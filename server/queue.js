@@ -19,6 +19,7 @@ export function cairoNow(date = new Date()) {
 export function initialState() {
   return {
     settings: Object.fromEntries(Object.keys(services).map(key => [key, { start: '08:30', end: '15:00', capacity: 8 }])),
+    activeStaff: Object.fromEntries(Object.keys(services).map(key => [key, {}])),
     tickets: [],
   };
 }
@@ -88,9 +89,13 @@ export function dayBookingState(state, user, key, day, now = cairoNow()) {
 }
 
 export function bookingDays(clock) {
-  const next = new Date(clock.day + 'T00:00:00Z');
-  next.setUTCDate(next.getUTCDate() + 1);
-  return [clock, { day: next.toISOString().slice(0, 10), minute: 0 }];
+  const days = [clock];
+  for (let offset = 1; offset <= 2; offset++) {
+    const next = new Date(clock.day + 'T00:00:00Z');
+    next.setUTCDate(next.getUTCDate() + offset);
+    days.push({ day: next.toISOString().slice(0, 10), minute: 0 });
+  }
+  return days;
 }
 
 export function updateSettings(state, key, { start, end, capacity }, clock = cairoNow()) {
@@ -123,6 +128,24 @@ export function availability(state, key, { day, minute }) {
   return slots;
 }
 
+export function activeStaffList(state, key) {
+  const map = state.activeStaff?.[key];
+  if (!map || typeof map !== 'object') return [];
+  return Object.values(map);
+}
+
+export function setStaffDuty(state, key, user, active, timestamp = Date.now()) {
+  requireCondition(Object.hasOwn(services, key), 'Unknown service.', 404);
+  if (!state.activeStaff || typeof state.activeStaff !== 'object') state.activeStaff = {};
+  if (!state.activeStaff[key] || typeof state.activeStaff[key] !== 'object') state.activeStaff[key] = {};
+  if (active) {
+    state.activeStaff[key][user.id] = { id: user.id, name: user.display_name || user.name || 'Staff', since: timestamp };
+  } else {
+    delete state.activeStaff[key][user.id];
+  }
+  return activeStaffList(state, key);
+}
+
 export function queueStatus(state, key, day, ticket) {
   const tickets = dayTickets(state, key, day);
   const current = tickets.find(item => item.status === 'called');
@@ -130,9 +153,15 @@ export function queueStatus(state, key, day, ticket) {
   const completed = tickets.filter(item => item.finishedAt && item.calledAt);
   const sample = completed.slice(-20);
   const average = sample.length ? sample.reduce((sum, item) => sum + (item.finishedAt - item.calledAt), 0) / sample.length / 60_000 : 5;
+  const staffWorking = activeStaffList(state, key).length;
   const active = !ticket || ['booked', 'checked_in'].includes(ticket.status);
   const ahead = active ? waiting.filter(item => !ticket || item.number < ticket.number).length + Number(Boolean(current)) : 0;
-  return { peopleAhead: ahead, estimatedMinutes: Math.ceil(ahead * average), nowServing: current?.label || null };
+  return {
+    peopleAhead: ahead,
+    estimatedMinutes: Math.ceil((ahead * average) / Math.max(1, staffWorking)),
+    nowServing: current?.label || null,
+    staffWorking,
+  };
 }
 
 export function reserve(state, user, key, input, clock = cairoNow(), timestamp = Date.now()) {
@@ -142,7 +171,7 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
   const existing = booked.find(ticket => ticket.accountId === user.id && ticket.requestId === input.requestId);
   if (existing) return existing;
   const bookingDay = bookingDays(clock).find(({ day }) => day === input.day);
-  requireCondition(bookingDay, 'You can book for today or tomorrow.', 409);
+  requireCondition(bookingDay, 'You can book for today or up to 2 days ahead.', 409);
   requireCondition(key !== 'registrar' || (typeof input.education === 'string' && Object.hasOwn(rooms, input.education)),
     'Select your educational system.');
   const slot = availability(state, key, bookingDay).find(item => item.start === input.start);

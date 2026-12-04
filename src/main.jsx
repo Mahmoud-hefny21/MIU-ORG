@@ -5,7 +5,7 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { api } from './api.js';
 import { getPush } from './integrations.js';
-import { ErrorNote } from './components.jsx';
+import { ErrorNote, LoadingScreen } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
 import NotificationPrompt, { postponeNotifications, shouldOfferNotifications } from './NotificationPrompt.jsx';
@@ -167,7 +167,7 @@ function App() {
         }}>Try again</button>
       </section>}
       {(ready || route.area === 'help') && <Page route={route} user={user} config={config} theme={theme} />}
-      {!ready && !startupError && route.area !== 'help' && <p role="status">Loading Smart Queue…</p>}
+      {!ready && !startupError && route.area !== 'help' && <LoadingScreen label="Loading MIU Smart Queue…" />}
     </main>
     <SiteFooter theme={theme} home={home} />
   </>;

@@ -143,8 +143,10 @@ test('staff roles download only their own dashboard scope and support custom dat
   const outside = await login('outside');
   const applicant = await login('applicant');
 
-  // Customers cannot download staff/admin reports; staff cannot use admin all-services endpoint
+  // Customers and ushers cannot download Excel reports; staff cannot use admin all-services endpoint
   assert.equal((await request('/operations/reservations.xlsx', applicant)).status, 403);
+  assert.equal((await request('/operations/reservations.xlsx', outside)).status, 403);
+  assert.equal((await request('/operations/reservations.xlsx', room007)).status, 403);
   assert.equal((await request('/admin/reservations.xlsx', registrar)).status, 403);
   assert.equal((await request('/admin/reservations.xlsx?from=2026-12-05&to=2026-12-01', admin)).status, 400);
   assert.equal((await request('/operations/reservations.xlsx?from=bad-date', registrar)).status, 400);
@@ -153,9 +155,7 @@ test('staff roles download only their own dashboard scope and support custom dat
   assert.deepEqual((await labelsFor(await request('/admin/reservations.xlsx?from=2026-12-01&to=2026-12-04', admin))).sort(), ['A001', 'F001', 'R001', 'R002']);
   assert.deepEqual(await labelsFor(await request('/admin/reservations.xlsx?from=2026-12-02&to=2026-12-03', admin)), ['F001', 'R002']);
 
-  // Each staff role downloads ONLY their own dashboard scope
+  // Service staff download ONLY their own dashboard scope
   assert.deepEqual((await labelsFor(await request('/operations/reservations.xlsx?from=2026-12-01&to=2026-12-04', registrar))).sort(), ['R001', 'R002']);
   assert.deepEqual(await labelsFor(await request('/operations/reservations.xlsx?from=2026-12-01&to=2026-12-04', finance)), ['F001']);
-  assert.deepEqual(await labelsFor(await request('/operations/reservations.xlsx?from=2026-12-01&to=2026-12-04', room007)), ['R001']);
-  assert.deepEqual((await labelsFor(await request('/operations/reservations.xlsx?from=2026-12-01&to=2026-12-04', outside))).sort(), ['F001', 'R001']);
 });

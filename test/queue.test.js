@@ -6,7 +6,7 @@ import { PNG } from 'pngjs';
 import { createApp } from '../server/index.js';
 import { hashPassword, roles } from '../server/auth.js';
 import { renderTicketQr } from '../server/qr.js';
-import { availability, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, updateSettings } from '../server/queue.js';
+import { availability, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, updateSettings } from '../server/queue.js';
 
 test('Cairo date, operating hours and independent queue positions', () => {
   const now = cairoNow(new Date('2026-12-01T22:15:00Z'));
@@ -29,7 +29,10 @@ test('tomorrow can be booked after closing and uses its own capacity and numberi
   const input = { requestId: randomUUID(), day: '2027-01-01', start: '08:30' };
   updateSettings(state, 'finance', { start: '08:30', end: '15:00', capacity: 1 }, clock);
   assert.throws(() => reserve(state, user, 'finance', { ...input, day: clock.day }, clock), /no longer available/);
-  assert.throws(() => reserve(state, user, 'finance', { ...input, day: '2027-01-02' }, clock), /today or tomorrow/);
+  assert.throws(() => reserve(state, user, 'finance', { ...input, day: '2027-01-03' }, clock), /up to 2 days ahead/);
+  const dayAfter = reserve(state, user, 'finance', { ...input, requestId: randomUUID(), day: '2027-01-02' }, clock);
+  assert.equal(dayAfter.day, '2027-01-02');
+  assert.equal(dayAfter.label, 'F001');
   const ticket = reserve(state, user, 'finance', input, clock);
   assert.equal(ticket.day, input.day);
   assert.equal(ticket.label, 'F001');
@@ -383,4 +386,30 @@ test('local role switching is limited to the linked administrator and uses isola
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test('staff working count syncs live with on-duty advisors and scales wait estimates', async () => {
+  const state = initialState();
+  const day = '2026-12-04';
+  const s1 = { id: 'stu1', role: 'student', display_name: 'Student 1' };
+  const s2 = { id: 'stu2', role: 'student', display_name: 'Student 2' };
+  const t1 = reserve(state, s1, 'advising', { requestId: randomUUID(), day, start: '08:30' }, { day, minute: 480 });
+  const t2 = reserve(state, s2, 'advising', { requestId: randomUUID(), day, start: '08:30' }, { day, minute: 480 });
+  checkIn(state, t1.token, '', { day, minute: 485 });
+  checkIn(state, t2.token, '', { day, minute: 486 });
+
+  assert.equal(queueStatus(state, 'advising', day).staffWorking, 0);
+  assert.equal(queueStatus(state, 'advising', day).estimatedMinutes, 10);
+
+  setStaffDuty(state, 'advising', { id: 'adv1', display_name: 'Advisor 1' }, true);
+  assert.equal(queueStatus(state, 'advising', day).staffWorking, 1);
+  assert.equal(queueStatus(state, 'advising', day).estimatedMinutes, 10);
+
+  setStaffDuty(state, 'advising', { id: 'adv2', display_name: 'Advisor 2' }, true);
+  assert.equal(queueStatus(state, 'advising', day).staffWorking, 2);
+  assert.equal(queueStatus(state, 'advising', day).estimatedMinutes, 5);
+
+  setStaffDuty(state, 'advising', { id: 'adv1', display_name: 'Advisor 1' }, false);
+  assert.equal(queueStatus(state, 'advising', day).staffWorking, 1);
+  assert.equal(queueStatus(state, 'advising', day).estimatedMinutes, 10);
 });

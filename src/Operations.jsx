@@ -1,15 +1,14 @@
 import { useState } from 'react';
+import { ClipboardCheck, Clock3, LayoutList, MapPin, ScanLine } from 'lucide-react';
 import { api, date } from './api.js';
-import { ErrorNote, ReportExport, useData } from './components.jsx';
+import { CampusPhoto, ErrorNote, ReportExport, useData } from './components.jsx';
 import { Arrival } from './Ushers.jsx';
 import Registrar from './Registrar.jsx';
 import Queues from './Queues.jsx';
 
 const titles = { arrivals: 'Arrival verification', handoff: 'Registrar handoffs', queues: 'Service queues' };
+const viewIcons = { arrivals: ScanLine, handoff: ClipboardCheck, queues: LayoutList };
 const exportScopeNames = {
-  outside: 'Arrival Verification',
-  inside_007: 'Registrar · Room 007',
-  inside_oob: 'Registrar · Room OOB',
   registrar: 'Registrar',
   advising_staff: 'Academic Advising',
   finance_staff: 'Tuition Payment',
@@ -29,9 +28,30 @@ export default function Operations({ user, view, embedded = false }) {
     finally { reload(); }
   }
 
-  return <section className={embedded ? 'admin-content' : 'workspace operator-layout'}>
-    <h1>{titles[view]}</h1>
-    {data && <p className="intro">{date(data.day)} · Egypt time</p>}
+  return <section className={embedded ? 'admin-content' : 'workspace operator-layout service-detail-page'}>
+    {embedded ? <>
+      <h1>{titles[view]}</h1>
+      {data && <p className="intro">{date(data.day)} · Egypt time</p>}
+    </> : (
+      <header className="panel service-hub-head">
+        <CampusPhoto caption={false} />
+        <div className="service-hub-body">
+          <div className="service-hub-title">
+            {(() => { const Icon = viewIcons[view]; return Icon ? <span className="icon-box"><Icon size={22} /></span> : null; })()}
+            <div>
+              <h1>{titles[view]}</h1>
+              {data && <p className="intro">{exportScopeNames[user.role] || 'MIU Staff Workspace'}</p>}
+            </div>
+          </div>
+          {data && (
+            <div className="hero-meta service-hub-meta">
+              <span className="hero-meta-item"><Clock3 size={14} /> {date(data.day)} · Egypt time</span>
+              <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
+            </div>
+          )}
+        </div>
+      </header>
+    )}
     <ErrorNote message={notice || error} />
     {view === 'arrivals' && <Arrival submit={submit} />}
     {view === 'handoff' && data && <Registrar handoffs={data.handoffs} canPrepare={user.role !== 'registrar'} submit={submit} />}

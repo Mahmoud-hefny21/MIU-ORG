@@ -51,6 +51,21 @@ export function CampusPhoto({ url, caption = true }) {
     {caption && <span><Landmark size={16} /> Misr International University</span>}
   </div>;
 }
+export function LoadingScreen({ label = 'Loading Smart Queue…', compact = false }) {
+  return (
+    <div className={compact ? 'loading-screen is-compact' : 'loading-screen'} role="status" aria-live="polite">
+      <div className="loading-card panel">
+        <div className="loading-logo" aria-hidden="true">
+          <img className="loading-logo-light" src="/brand/miu-logo-color.webp" alt="" />
+          <img className="loading-logo-dark" src="/brand/miu-logo-white.png" alt="" />
+        </div>
+        <span className="loading-spinner" aria-hidden="true" />
+        <p className="loading-label">{label}</p>
+      </div>
+    </div>
+  );
+}
+
 export function Hours({ children }) {
   return <p className="hours"><CalendarDays size={17} />{children}</p>;
 }

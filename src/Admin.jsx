@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChartNoAxesColumn, ClipboardCheck, FileSpreadsheet, LayoutList, RefreshCw, ScanLine, UsersRound } from 'lucide-react';
 import { api, date } from './api.js';
-import { ErrorNote, ReportExport, Section, useData } from './components.jsx';
+import { ErrorNote, LoadingScreen, ReportExport, Section, useData } from './components.jsx';
 import Operations from './Operations.jsx';
 import { roleLabels as roles } from './role-labels.js';
 import './admin.css';
@@ -115,14 +115,16 @@ function Overview() {
       <div className="dashboard-header-actions">
         {day && <label className="dashboard-day">Report date
           <select value={day.day} onChange={event => setSelectedDate(event.target.value)}>
-            {data.days.map(({ day }, index) => <option key={day} value={day}>{index === 0 ? 'Today' : 'Tomorrow'} · {date(day)}</option>)}
+            {data.days.map(({ day }, index) => (
+              <option key={day} value={day}>{index === 0 ? `Today · ${date(day)}` : index === 1 ? `Tomorrow · ${date(day)}` : date(day)}</option>
+            ))}
           </select>
         </label>}
       </div>
     </header>
     <ErrorNote message={error} />
     {error && <button className="text-button" type="button" onClick={reload}><RefreshCw size={16} aria-hidden="true" /> Refresh overview</button>}
-    {!day && !error && <p role="status">Loading overview…</p>}
+    {!day && !error && <LoadingScreen compact label="Loading overview…" />}
     {day && <>
       <Stats className="dashboard-summary" items={[[ 'Reservations', day.total ], [ 'Booked', day.booked ],
         [ 'Waiting', day.waiting ], [ 'Now serving', day.called ], [ 'Completed', day.completed ]]} />

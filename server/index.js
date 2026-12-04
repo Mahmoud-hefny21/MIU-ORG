@@ -10,7 +10,7 @@ import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
 import { createReservationReport, parseReportPeriod, reportScopeForRole } from './reservation-report.js';
-import { availability, bookingDays, cairoNow, callNext, checkIn, dayBookingState, initialState, lookupTicket, queueStatus, requireCondition, reserve, rooms, services, updateSettings } from './queue.js';
+import { activeStaffList, availability, bookingDays, cairoNow, callNext, checkIn, dayBookingState, initialState, lookupTicket, queueStatus, requireCondition, reserve, rooms, services, setStaffDuty, updateSettings } from './queue.js';
 
 export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
   const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
@@ -167,7 +167,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const ticket = await req.queueStore.change(state => checkIn(state, code.trim().toLowerCase(), note.trim(), queueClock(), { admitLate: Boolean(admitLate) }));
     res.json({ label: ticket.label, name: ticket.name, room: ticket.room, checkedInAt: ticket.checkedInAt, admittedLate: Boolean(ticket.admittedLate) });
   });
-  api.get('/operations/reservations.xlsx', requireRole('outside', ...handoffRoles, 'advising_staff', 'finance_staff'), async (req, res) => {
+  api.get('/operations/reservations.xlsx', requireRole('admin', ...Object.keys(staffQueues)), async (req, res) => {
     const scope = reportScopeForRole(req.user.role);
     requireCondition(scope, 'Report unavailable for this role.', 403);
     const { day } = queueClock();
@@ -189,7 +189,9 @@ export async function createApp(env = process.env, { store: injectedStore, accou
         ({ id, label, name, room, education, note, handoff })) : [];
     const queues = Object.keys(services).filter(key => req.user.role === 'admin' || canCallQueue(req.user.role, key)).map(key => {
       const items = tickets.filter(ticket => ticket.service === key);
+      const staff = activeStaffList(state, key);
       return { key, name: services[key].name, settings: state.settings[key], ...queueStatus(state, key, day),
+        onDuty: staff.some(member => member.id === req.user.id),
         currentId: items.find(ticket => ticket.status === 'called')?.id || null,
         booked: items.length, completed: items.filter(ticket => ticket.status === 'completed').length };
     });
@@ -205,10 +207,20 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     });
     res.json({ ok: true });
   });
+  api.post('/operations/queues/:service/duty', requireRole(...Object.keys(staffQueues)), async (req, res) => {
+    const key = serviceKey(req);
+    requireCondition(canCallQueue(req.user.role, key), 'You do not have access to this service queue.', 403);
+    requireCondition(typeof req.body.active === 'boolean', 'Specify whether you are on duty.');
+    const staff = await req.queueStore.change(state => setStaffDuty(state, key, req.user, req.body.active));
+    res.json({ onDuty: req.body.active, staffWorking: staff.length });
+  });
   api.post('/operations/queues/:service/next', requireRole(...Object.keys(staffQueues)), async (req, res) => {
     const key = serviceKey(req);
     requireCondition(canCallQueue(req.user.role, key), 'You do not have access to this service queue.', 403);
-    const ticket = await req.queueStore.change(state => callNext(state, key, req.body.currentId, queueClock()));
+    const ticket = await req.queueStore.change(state => {
+      setStaffDuty(state, key, req.user, true);
+      return callNext(state, key, req.body.currentId, queueClock());
+    });
     if (!req.user.testRole) await push.queueCalled(ticket).catch(error => console.error('OneSignal:', error.message));
     res.json({ nowServing: ticket?.label || null });
   });

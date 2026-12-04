@@ -1,4 +1,5 @@
-import { ArrowLeft, Building2, Clock3, Mail, Phone, QrCode } from 'lucide-react';
+import { ArrowLeft, Building2, Clock3, Headphones, Mail, MapPin, Phone, QrCode } from 'lucide-react';
+import { CampusPhoto } from './components.jsx';
 
 const steps = [
   { n: '1', title: 'Sign in', text: 'Applicants use their applicant username & password; current students use their @miuegypt.edu.eg Google account.' },
@@ -10,13 +11,21 @@ export default function Help({ home }) {
   return <div className="workspace help-page">
     <a className="text-button back" href={home}><ArrowLeft size={17} /> Back</a>
 
-    <header className="panel help-hero">
-      <div>
-        <span className="eyebrow"><span />Quick Guide</span>
-        <h1>Smart Queue Help</h1>
-        <p className="intro">Everything you need to book an arrival window, track your queue, and check in smoothly on campus.</p>
+    <header className="panel service-hub-head">
+      <CampusPhoto caption={false} />
+      <div className="service-hub-body">
+        <div className="service-hub-title">
+          <span className="icon-box"><Headphones size={22} /></span>
+          <div>
+            <h1>Smart Queue Help</h1>
+            <p className="intro">Everything you need to book an arrival window, track your queue, and check in smoothly on campus.</p>
+          </div>
+        </div>
+        <div className="hero-meta service-hub-meta">
+          <span className="hero-meta-item"><Clock3 size={14} /> 8:30 AM – 3:00 PM · Egypt time</span>
+          <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
+        </div>
       </div>
-      <span className="pill"><Clock3 size={15} /> 8:30 AM – 3:00 PM · Egypt time</span>
     </header>
 
     <section className="section" aria-label="How it works">

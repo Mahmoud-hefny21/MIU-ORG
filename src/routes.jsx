@@ -6,7 +6,7 @@ import Advising from './Advising.jsx';
 import Help from './Help.jsx';
 import { Profile } from './Profile.jsx';
 import { SignIn } from './Welcome.jsx';
-import { ErrorNote, useData } from './components.jsx';
+import { ErrorNote, LoadingScreen, useData } from './components.jsx';
 
 const staffPages = {
   outside: ['arrivals'],
@@ -39,7 +39,7 @@ export function readRoute(path) {
 
 function Redirect({ to }) {
   useEffect(() => { window.location.replace(to); }, [to]);
-  return <p>Opening page…</p>;
+  return <LoadingScreen label="Opening page…" />;
 }
 
 function ServicePage({ id, showBooking }) {
@@ -49,7 +49,7 @@ function ServicePage({ id, showBooking }) {
   if (service) return <Booking service={service} showBooking={showBooking} />;
   return <div className="workspace">
     <ErrorNote message={error || (data ? 'Service unavailable for this account.' : '')} />
-    {!data && !error && <p>Loading service…</p>}
+    {!data && !error && <LoadingScreen compact label="Loading service…" />}
     <a className="text-button" href="/services">All services</a>
   </div>;
 }

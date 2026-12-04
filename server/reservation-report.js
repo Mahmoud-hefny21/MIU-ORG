@@ -147,18 +147,6 @@ export function reportScopeForRole(role) {
       return { id: 'finance', label: 'Tuition Payment', filter: t => t.service === 'finance', serviceKeys: ['finance'], showRooms: false };
     case 'advising_staff':
       return { id: 'advising', label: 'Academic Advising', filter: t => t.service === 'advising', serviceKeys: ['advising'], showRooms: false };
-    case 'inside_007':
-      return { id: 'room-007', label: 'Registrar · Room 007', filter: t => t.service === 'registrar' && t.room === 'Room 007', serviceKeys: ['registrar'], showRooms: true, roomFilter: 'Room 007' };
-    case 'inside_oob':
-      return { id: 'room-oob', label: 'Registrar · Room OOB', filter: t => t.service === 'registrar' && t.room === 'Room OOB', serviceKeys: ['registrar'], showRooms: true, roomFilter: 'Room OOB' };
-    case 'outside':
-      return {
-        id: 'arrivals',
-        label: 'Arrival Verification',
-        filter: t => Boolean(t.checkedInAt) || ['checked_in', 'called', 'completed'].includes(t.status),
-        serviceKeys: Object.keys(services),
-        showRooms: true,
-      };
     default:
       return null;
   }
