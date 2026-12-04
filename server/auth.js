@@ -126,11 +126,22 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
       } catch {
         requireCondition(false, 'Google sign-in could not be verified.', 401);
       }
-      const email = claims?.email?.toLowerCase();
-      requireCondition(claims?.email_verified && claims.hd === domain && miuEmail.test(email || '') && claims.sub,
+      const email = typeof claims?.email === 'string' ? claims.email.toLowerCase() : '';
+      requireCondition(claims?.email_verified === true && claims.hd === domain && miuEmail.test(email) &&
+        email.length <= 190 && typeof claims.sub === 'string' && claims.sub.length > 0 && claims.sub.length <= 255,
         'Use your verified MIU university Google account.', 403);
-      const [rows] = await pool.execute('SELECT * FROM queue_accounts WHERE email = ?', [email]);
-      const user = rows[0];
+      const query = 'SELECT * FROM queue_accounts WHERE email = ?';
+      let [[user]] = await pool.execute(query, [email]);
+      if (!user) {
+        const name = (typeof claims.name === 'string' ? claims.name.trim() : '') || email.split('@')[0];
+        try {
+          await pool.execute('INSERT INTO queue_accounts (id, email, display_name, role, google_subject) VALUES (?, ?, ?, ?, ?)',
+            [randomUUID(), email, name.slice(0, 120), 'student', claims.sub]);
+        } catch (error) {
+          if (error.code !== 'ER_DUP_ENTRY') throw error;
+        }
+        [[user]] = await pool.execute(query, [email]);
+      }
       requireCondition(user && universityRoles.includes(user.role) && (!user.google_subject || user.google_subject === claims.sub),
         'This university account has no Smart Queue access. Contact your administrator.', 403);
       const [result] = await pool.execute(

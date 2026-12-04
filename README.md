@@ -25,7 +25,7 @@ The administrator signs in with Google and opens **Accounts & roles** to add app
 
     node --env-file=.env scripts/provision-account.js student student@miuegypt.edu.eg "Student Name"
 
-Create a Google Web client for the exact origin and put the Client ID in `GOOGLE_CLIENT_ID`. The API checks the token audience, verified email and MIU Workspace domain, then uses the role assigned to that email. Password sign-in in local mode is reserved for applicants.
+Create a Google Web client for the exact origin and put the Client ID in `GOOGLE_CLIENT_ID`. The API checks the token audience, verified email and MIU Workspace domain. On first sign-in, a verified MIU account is created with the student role. Existing role assignments and disabled accounts are respected. Password sign-in in local mode is reserved for applicants.
 
 Choose **Internal** for a Google Cloud project owned by the MIU Workspace organization. If using an external project for a pilot, choose **External** and add your MIU test accounts in Audience while the app is in Testing. Create a **Web application** client and add `http://localhost` and `http://localhost:5173` (or `http://localhost:3001` when using `npm start`) to **Authorized JavaScript origins**. The app uses a browser callback, so leave redirect URIs empty. Use the deployed HTTPS origin when testing Google sign-in from a phone.
 
