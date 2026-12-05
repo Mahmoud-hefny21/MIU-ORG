@@ -231,18 +231,32 @@ function App() {
 createRoot(document.getElementById('root')).render(<App />);
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   const workers = navigator.serviceWorker;
-  const hadController = Boolean(workers.controller);
+  let controller = workers.controller;
+  let reloadPending = false;
+  function reloadUpdatedApp() {
+    if (reloadPending && document.visibilityState === 'visible') {
+      reloadPending = false;
+      window.location.reload();
+    }
+  }
   workers.addEventListener('controllerchange', () => {
-    if (hadController) window.location.reload();
-  }, { once: true });
+    if (controller && workers.controller && workers.controller !== controller) reloadPending = true;
+    controller = workers.controller;
+    reloadUpdatedApp();
+  });
   window.addEventListener('load', async () => {
     try {
       const registration = await workers.register('/app-worker.js', { updateViaCache: 'none' });
-      const checkForUpdate = () => registration.update().catch(console.error);
+      const checkForUpdate = () => {
+        if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+        if (reloadPending) return reloadUpdatedApp();
+        registration.update().catch(() => {});
+      };
       checkForUpdate();
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') checkForUpdate();
-      });
+      document.addEventListener('visibilitychange', checkForUpdate);
+      window.addEventListener('pageshow', checkForUpdate);
+      window.addEventListener('online', checkForUpdate);
+      window.setInterval(checkForUpdate, 60_000);
     } catch (error) { console.error(error); }
   });
 }

@@ -33,7 +33,8 @@ export function mountAdmissions(api, clock, deliverNotices) {
       ...admissionsOverview(state, req.user, now),
       day: now.day,
       operations: access.available,
-      ...(access.available && { primaryOperation: access.outside ? 'check-in' : 'handoffs' }),
+      ...(access.available && { primaryOperation: access.outside ? 'check-in' :
+        access.personalRooms.size || access.teamRooms.size || !access.canWalkIn ? 'handoffs' : 'walk-in' }),
       ...(req.user.role === 'admin' && { assignmentOnly: state.admissions?.assignmentOnly === true }),
     });
   });

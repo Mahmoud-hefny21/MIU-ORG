@@ -64,6 +64,7 @@ export function bookingJourney(state, id) {
   add(ticket.calledAt, 'Called', ticket.staffId);
   add(ticket.finishedAt, 'Completed', ticket.staffId);
   add(ticket.replacedAt, 'Reservation replaced');
+  add(ticket.cancelledAt, 'Reservation cancelled');
   for (const entry of ticket.numberHistory ?? []) add(entry.at, 'Room transfer', entry.actorId, entry.room + ' · ' + entry.label);
   for (const file of state.admissions?.fileRequests ?? []) if (file.ticketId === id) {
     add(file.requestedAt, 'File requested', file.requesterId);

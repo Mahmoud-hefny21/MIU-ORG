@@ -21,5 +21,5 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (event.request.mode !== 'navigate') return;
-  event.respondWith(fetch(event.request).catch(() => caches.match('/offline.html')));
+  event.respondWith(fetch(event.request, { cache: 'no-cache' }).catch(() => caches.match('/offline.html')));
 });

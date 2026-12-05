@@ -109,7 +109,7 @@ export function AccountMenu({ user, logout, enablePush }) {
 export function Profile({ user, campusImage }) {
   const { data: tickets, error } = useData('/tickets', 10000);
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const upcoming = tickets?.filter(ticket => ticket.day >= today && ticket.status !== 'completed' && ticket.status !== 'replaced').length;
+  const upcoming = tickets?.filter(ticket => ticket.day >= today && !['completed', 'replaced', 'cancelled'].includes(ticket.status)).length;
   const completed = tickets?.filter(ticket => ticket.status === 'completed').length;
 
   return <div className="workspace profile-page panel">

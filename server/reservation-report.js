@@ -9,6 +9,7 @@ const statusLabels = {
   skipped: 'Skipped temporarily',
   completed: 'Completed',
   replaced: 'Replaced',
+  cancelled: 'Cancelled',
 };
 
 const accountTypeLabels = {
@@ -125,7 +126,7 @@ export async function createReservationReport(tickets, reportDay, accounts = [],
         if (to && ticket.day > to) return false;
         return true;
       }
-      return ticket.status === 'completed' || ticket.status === 'replaced' || (day && ticket.day < reportDay);
+      return ['completed', 'replaced', 'cancelled'].includes(ticket.status) || (day && ticket.day < reportDay);
     })
     .sort((a, b) => (b.day?.getTime() ?? 0) - (a.day?.getTime() ?? 0) ||
       (a.ticket.start || '').localeCompare(b.ticket.start || '') ||

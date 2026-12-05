@@ -24,10 +24,13 @@ export function operationsAccess(state, user, clock) {
     }
   }
   const outside = oversight || grants.has('outside') || (!cutover && user.role === 'outside');
+  const memberIds = new Set(currentMemberships(state, user, grantDay).map(member => member.id));
+  const canWalkIn = oversight || (data.schedules ?? []).some(schedule =>
+    schedule.day === grantDay && schedule.published?.some(assignment => memberIds.has(assignment.memberId)));
   const canSee = room => outside || personalRooms.has(room) || teamRooms.has(room);
   return {
-    outside, canSee, oversight, personalRooms, teamRooms,
-    available: outside || user.role === 'registrar' || personalRooms.size > 0 || teamRooms.size > 0,
+    outside, canSee, canWalkIn, oversight, personalRooms, teamRooms,
+    available: outside || canWalkIn || user.role === 'registrar' || personalRooms.size > 0 || teamRooms.size > 0,
     canPrepare: room => oversight || personalRooms.has(room),
   };
 }

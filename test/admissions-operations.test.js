@@ -3,10 +3,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { admissionsFixture, fixtureDay } from '../scripts/admissions-test-fixture.js';
+import { tokenToCodeHex } from '../server/qr.js';
+import { scheduleRingCode } from '../src/circle-schedule.js';
 
 function apiFor(fixture, cookie) {
   return (path, body, method) => fixture.request(path, { cookie, body, method });
 }
+
+test('authorized service staff reschedule an unchecked-in ticket without changing its QR token', async t => {
+  const fixture = await admissionsFixture();
+  t.after(() => fixture.close());
+  const applicant = apiFor(fixture, await fixture.login('applicant'));
+  const staff = apiFor(fixture, await fixture.login('first'));
+  const booking = await json(await applicant('/services/registrar/reservations', {
+    requestId: randomUUID(), day: fixtureDay, start: '08:30', education: 'American',
+  }), 201);
+  const [original] = await json(await applicant('/tickets'));
+  const lookup = { code: original.token };
+  assert.equal((await applicant('/operations/reschedule/lookup', lookup)).status, 404);
+  const { days } = await json(await staff('/operations/reschedule/lookup', lookup));
+  assert.ok(days.some(day => day.slots.some(slot => slot.start === '09:00')));
+  const path = '/operations/reschedule/' + booking.id;
+  const update = { originalDay: fixtureDay, originalStart: '08:30', day: fixtureDay, start: '09:00' };
+  assert.equal((await applicant(path, update, 'PUT')).status, 404);
+  await json(await staff(path, update, 'PUT'));
+  assert.equal((await staff(path, update, 'PUT')).status, 409);
+  const [changed] = await json(await applicant('/tickets'));
+  assert.equal(changed.start, '09:00');
+  assert.equal(changed.id, original.id);
+  assert.equal(changed.token, original.token);
+  const code = tokenToCodeHex(original.token);
+  assert.equal((await staff('/operations/reschedule/lookup', { code: code + '.' + scheduleRingCode(code, original) })).status, 409);
+  assert.equal((await json(await staff('/operations/reschedule/lookup', { code: code + '.' + scheduleRingCode(code, changed) }))).start, '09:00');
+  const nextDay = days.find(day => day.day !== fixtureDay);
+  await json(await staff(path, { ...update, originalStart: '09:00', day: nextDay.day, start: nextDay.slots[0].start }, 'PUT'));
+  const [moved] = await json(await applicant('/tickets'));
+  assert.equal(moved.id, original.id);
+  assert.notEqual(tokenToCodeHex(moved.token), tokenToCodeHex(original.token));
+  assert.equal((await staff('/operations/reschedule/lookup', { code: tokenToCodeHex(original.token) })).status, 409);
+  assert.equal((await json(await staff('/operations/reschedule/lookup', { code: tokenToCodeHex(moved.token) }))).label, moved.label);
+});
 
 async function json(response, status = 200) {
   const body = await response.json();
@@ -37,6 +73,7 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
   const schedule = { ...scope, day: fixtureDay, assignments };
   await json(await assistant('/admissions/schedules', { ...schedule, revision: 0, publish: false }));
   assert.equal((await outside('/operations')).status, 403);
+  assert.equal((await outside('/operations/walk-ins', {})).status, 403);
   await json(await leader('/admissions/schedules', { ...schedule, revision: 1, publish: true }));
   assert.equal((await stranger('/operations')).status, 403);
   assert.equal((await legacy('/operations')).status, 200);
@@ -48,6 +85,8 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
   const [ticket] = await json(await applicant('/tickets'));
   assert.equal(ticket.id, booking.id);
   assert.equal(ticket.label, 'R001');
+  assert.equal((await oob('/operations/reschedule/lookup', { code: ticket.token })).status, 200);
+  assert.equal((await stranger('/operations/reschedule/lookup', { code: ticket.token })).status, 404);
   const visit = { studentId: '00029', firstName: 'Sample', secondName: 'Visitor', major: 'Pharmacy', purpose: 'Documents' };
   await json(await outside('/operations/check-in', { code: ticket.token, visit }));
   assert.equal((await json(await inside('/operations'))).handoffs[0].visit.studentId, '00029');
@@ -73,9 +112,13 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
     { room, first, last, prefix, reset: 'daily' }, 'PUT');
   await json(await configure('Room OOB', 6000, 6000, 'O'));
   const input = { service: 'registrar', education: 'Egyptian Thanaweya Amma', visit: { ...visit, studentId: '00735' }, requestId: randomUUID() };
-  const walkIn = await json(await outside('/operations/walk-ins', input), 201);
+  assert.equal((await stranger('/operations/walk-ins', input)).status, 403);
+  const roomAccess = await json(await inside('/operations'));
+  assert.equal(roomAccess.canWalkIn, true);
+  assert.equal(roomAccess.canCheckIn, false);
+  const walkIn = await json(await inside('/operations/walk-ins', input), 201);
   assert.equal(walkIn.label, 'O6000');
-  assert.equal((await json(await outside('/operations/walk-ins', input), 201)).id, walkIn.id);
+  assert.equal((await json(await inside('/operations/walk-ins', input), 201)).id, walkIn.id);
   const transferPath = '/operations/transfers/' + ticket.id;
   assert.equal((await leader(transferPath, { room: 'Room OOB' })).status, 409);
   assert.equal((await json(await applicant('/tickets')))[0].label, 'R001');
@@ -125,11 +168,10 @@ test('service staff cannot export or operate outside their authorized room', asy
   const fixture = await admissionsFixture();
   t.after(() => fixture.close());
   const office = apiFor(fixture, await fixture.login('office'));
-  const outside = apiFor(fixture, await fixture.login('legacy'));
   const staff = apiFor(fixture, await fixture.login('first'));
   await json(await office('/admissions/configuration/staff-rooms', { accountId: 'first', rooms: ['Room 007'] }, 'PUT'));
   for (const [firstName, education] of [['Visible visitor', 'American'], ['Other room visitor', 'Egyptian Thanaweya Amma']]) {
-    await json(await outside('/operations/walk-ins', { requestId: randomUUID(), service: 'registrar', education,
+    await json(await office('/operations/walk-ins', { requestId: randomUUID(), service: 'registrar', education,
       visit: { firstName, purpose: 'Fixture enrollment' } }), 201);
   }
   assert.equal((await staff('/operations/queues/registrar/duty', { active: true, room: 'Room OOB' })).status, 403);

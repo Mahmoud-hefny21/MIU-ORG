@@ -279,7 +279,8 @@ export default function AdmissionsDashboard({ overview, onNavigate, isOffice = f
       </Section>
     </> : <PersonalDay personal={data.personal} day={data.day} action={canOperate && !day &&
       <button type="button" className="button primary" onClick={() => onNavigate('operations', { tool: overview.primaryOperation })}>
-        <ScanLine size={16} /> {overview.primaryOperation === 'check-in' ? 'Check in a visitor' : 'Open room handoffs'}
+        <ScanLine size={16} /> {overview.primaryOperation === 'check-in' ? 'Check in a visitor' :
+          overview.primaryOperation === 'walk-in' ? 'Register walk-in' : 'Open room handoffs'}
       </button>} />)}
     {!canManage && <details className="panel stack">
       <summary>View another date</summary>

@@ -82,6 +82,20 @@
     justify-content: space-between;
     gap: 12px 18px;
   }
+  .dashboard-priorities .admissions-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .dashboard-priorities .admissions-actions .button {
+    min-height: 44px;
+    padding: 9px 16px;
+    white-space: nowrap;
+  }
+  .dashboard-priorities .admissions-actions .button svg {
+    flex: 0 0 auto;
+  }
   .dashboard-priorities .admissions-toolbar-left {
     flex: 1 1 260px;
     display: grid;
@@ -115,7 +129,7 @@
     letter-spacing: 0;
     text-transform: none;
   }
-  /* ── Executive Admin Overview Grid (Reference Layout) ────────────── */
+  /* ── Executive Admin Overview Grid (Balanced Proportions) ────────── */
   .admin-kpi-6 {
     display: grid;
     gap: 12px;
@@ -128,10 +142,14 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    min-height: 78px;
     padding: 14px 16px;
     border-radius: 15px;
     box-shadow: var(--shadow-sm);
     transition: border-color var(--ease), box-shadow var(--ease);
+  }
+  .admin-kpi-card > div {
+    min-width: 0;
   }
   .admin-kpi-card:hover {
     border-color: var(--line-strong);
@@ -155,8 +173,8 @@
   .admin-kpi-card.is-accent::before { background: var(--accent); }
   .admin-kpi-icon {
     flex: 0 0 auto;
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     display: grid;
     place-items: center;
     border-radius: 11px;
@@ -177,29 +195,33 @@
     font-variant-numeric: tabular-nums;
   }
   .admin-kpi-card dt {
-    font-size: .74rem;
+    font-size: .75rem;
     font-weight: 660;
     color: var(--muted);
-    margin-top: 2px;
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .admin-mid-grid {
     display: grid;
-    gap: 14px;
-    grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr);
+    gap: 16px;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
     align-items: stretch;
   }
   .admin-bottom-grid {
     display: grid;
-    gap: 14px;
+    gap: 16px;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: stretch;
   }
   .admin-card {
-    display: grid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: 14px;
     padding: 18px 20px;
+    min-width: 0;
   }
 
   .admin-live-list { display: grid; gap: 8px; }
@@ -291,12 +313,13 @@
   }
 
   .admin-bar-chart {
+    flex: 1;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
     align-items: end;
-    min-height: 170px;
+    min-height: 190px;
     padding: 12px 6px 4px;
   }
   .admin-bar-col {
@@ -313,8 +336,9 @@
     font-variant-numeric: tabular-nums;
   }
   .admin-bar-track {
-    width: min(100%, 44px);
-    height: 118px;
+    width: min(100%, 40px);
+    height: 100%;
+    min-height: 128px;
     display: flex;
     align-items: flex-end;
     border-radius: 10px;
@@ -402,22 +426,24 @@
   }
 
   .admin-quick-grid {
+    flex: 1;
     display: grid;
     gap: 10px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
   }
   .admin-quick-tile {
     display: grid;
     justify-items: center;
     align-content: center;
     gap: 7px;
-    min-height: 82px;
-    padding: 12px 8px;
+    min-height: 76px;
+    padding: 12px 10px;
     border-radius: 14px;
     border: 1px solid var(--line);
     background: var(--soft);
     color: var(--ink);
-    font-size: .78rem;
+    font-size: .8rem;
     font-weight: 740;
     text-align: center;
     text-decoration: none;
@@ -531,13 +557,44 @@
   }
   .admin-control-card p { font-size: .86rem; line-height: 1.5; }
 
-  @media (max-width: 1200px) {
+  @media (max-width: 1480px) {
     .admin-kpi-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1360px) {
+    .admin-bottom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .admin-bottom-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .admin-bottom-grid > :last-child:nth-child(odd) .admin-quick-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 1120px) {
     .admin-kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-mid-grid,
     .admin-bottom-grid { grid-template-columns: 1fr; }
+    .admin-bottom-grid > :last-child:nth-child(odd) .admin-quick-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   @media (max-width: 680px) {
+    .dashboard-priorities .admissions-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      gap: 8px;
+    }
+    .dashboard-priorities .admissions-actions .button {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 10px;
+      font-size: .82rem;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .dashboard-priorities .admissions-toolbar-left,
+    .dashboard-priorities .dashboard-day {
+      max-width: none;
+      width: 100%;
+    }
     .admin-kpi-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-live-row {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -799,8 +856,14 @@
       color: var(--accent);
     }
     body:has(.admin-navigation) { scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
-    body:has(.admin-navigation) .site-footer { margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
-    body:has(.admin-navigation) .saved-toast-region { bottom: calc(82px + env(safe-area-inset-bottom)); }
+    .admin-navigation {
+      transition: transform 220ms cubic-bezier(.2, .6, .3, 1), opacity 180ms ease;
+    }
+    body.hide-bottom-nav .admin-navigation {
+      transform: translateY(calc(100% + 24px));
+      opacity: 0;
+      pointer-events: none;
+    }
   }
 }
 

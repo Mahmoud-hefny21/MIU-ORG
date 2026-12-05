@@ -4,8 +4,8 @@ import { operationsAccess } from './admissions-operation-access.js';
 import { cancelMovedFileRequests, operationalTicket, requestFile, updateFileRequest, updateVisitDetails, visibleFileRequests } from './admissions-handoff.js';
 import { canStaffServe, defaultSettings, getService, serviceCatalog, serviceRooms, staffServiceByRole } from './service-catalog.js';
 import { createReservationReport, parseReportPeriod, reportScopeForRole } from './reservation-report.js';
-import { activeStaffList, callNext, changeQueuePosition, checkIn, currentStaffTicket, lookupTicket, queueItems, queueStatus, requireCondition,
-  setStaffDuty, transferQueueEntry, updateSettings, walkIn } from './queue.js';
+import { activeStaffList, availability, bookingDays, callNext, changeQueuePosition, checkIn, currentStaffTicket, lookupTicket, queueItems, queueStatus, requireCondition,
+  rescheduleReservation, setStaffDuty, transferQueueEntry, updateSettings, walkIn } from './queue.js';
 
 export function mountOperations(api, { queueClock, requireRole, push, deliverNotices }) {
   const serviceKey = (req, state) => {
@@ -13,6 +13,40 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
     requireCondition(getService(state, key), 'Unknown service.', 404);
     return key;
   };
+  function requireRescheduleAccess(state, user, ticket, clock) {
+    const access = operationsAccess(state, user, clock);
+    const staffRooms = state.staffRooms?.[user.id];
+    requireCondition(access.canWalkIn || (canStaffServe(user.role, ticket.service, getService(state, ticket.service)) &&
+      (!staffRooms || staffRooms.includes(ticket.room))), 'Reservation unavailable.', 404);
+    requireCondition(ticket.status === 'booked' && ticket.day >= clock.day, 'Only upcoming, unchecked-in reservations can be changed.', 409);
+  }
+  api.post('/operations/reschedule/lookup', async (req, res) => {
+    const { code } = req.body;
+    requireCondition(typeof code === 'string' && code.trim() && code.length <= 100, 'Enter a ticket number or code.');
+    const state = await req.queueStore.read();
+    const clock = queueClock();
+    const { id, name, label, service, room, day, start } = lookupTicket(state, code, clock);
+    const ticket = state.tickets.find(item => item.id === id);
+    requireRescheduleAccess(state, req.user, ticket, clock);
+    const days = bookingDays(clock).map(date => ({
+      day: date.day, slots: availability(state, service, date).filter(slot => slot.remaining && (date.day !== day || slot.start !== start)),
+    })).filter(date => date.slots.length);
+    res.json({ id, name, label, room, day, start, days });
+  });
+  api.put('/operations/reschedule/:id', async (req, res) => {
+    const ticket = await req.queueStore.change(state => {
+      const clock = queueClock();
+      const current = state.tickets.find(item => item.id === req.params.id);
+      requireCondition(current, 'Reservation unavailable.', 404);
+      requireRescheduleAccess(state, req.user, current, clock);
+      const before = { day: current.day, start: current.start, label: current.label };
+      rescheduleReservation(state, current, req.body, clock);
+      recordAdmissionsChange(state, req.user, clock, 'reservation.rescheduled', before,
+        { id: current.id, day: current.day, start: current.start, label: current.label });
+      return current;
+    });
+    res.json({ day: ticket.day, start: ticket.start, label: ticket.label });
+  });
   api.post('/operations/lookup', async (req, res) => {
     const { code } = req.body;
     requireCondition(typeof code === 'string' && code.trim().length > 0, 'Enter or scan a valid QR code.');
@@ -38,7 +72,7 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
     const accounts = await req.accountAuth.accounts();
     const ticket = await req.queueStore.change(state => {
       const clock = queueClock();
-      requireCondition(operationsAccess(state, req.user, clock).outside, 'Outside access required.', 403);
+      requireCondition(operationsAccess(state, req.user, clock).canWalkIn, 'A published task is required to register walk-ins.', 403);
       const { visit } = updateVisitDetails({}, req.body.visit);
       const emails = new Set((state.admissions?.memberships ?? []).filter(member => member.studentId === visit.studentId).map(member => member.email));
       const account = accounts.find(item => item.role === 'student' && emails.has(item.email));
@@ -92,7 +126,9 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
       });
     });
     const choices = Object.entries(catalog).map(([id, service]) => ({ id, name: service.name, mode: service.mode, rooms: serviceRooms(id, service) }));
-    res.json({ day, handoffs, queues, canCheckIn: access.outside, services: access.outside || access.teamRooms.size ? choices : [],
+    res.json({ day, handoffs, queues, canCheckIn: access.outside, canWalkIn: access.canWalkIn,
+      canReschedule: Boolean(access.canWalkIn || staffEntries.length),
+      services: access.outside || access.canWalkIn || access.teamRooms.size ? choices : [],
       fileRequests: visibleFileRequests(state, req.user, clock, visible) });
   });
   api.post('/operations/handoff/:id', async (req, res) => {

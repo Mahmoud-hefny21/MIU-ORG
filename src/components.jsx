@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Bookmark, CalendarDays, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, RefreshCw, SearchX, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, RefreshCw, RotateCcw, SearchX, WifiOff, X } from 'lucide-react';
 import { api, downloadExcel } from './api.js';
 import { subscribeSavedToasts } from './toast.js';
 
@@ -49,17 +49,20 @@ export function ErrorNote({ message }) {
 export function ToastViewport() {
   const [toast, setToast] = useState(null);
   const [paused, setPaused] = useState(false);
+  const [undoing, setUndoing] = useState(false);
 
   useEffect(() => subscribeSavedToasts(next => {
     setToast(next);
     setPaused(false);
+    setUndoing(false);
   }), []);
 
   useEffect(() => {
-    if (!toast || paused) return;
-    const timer = setTimeout(() => setToast(current => (current?.id === toast.id ? null : current)), 4800);
+    if (!toast || paused || undoing) return;
+    const ms = toast.onUndo ? 6500 : 3800;
+    const timer = setTimeout(() => setToast(current => (current?.id === toast.id ? null : current)), ms);
     return () => clearTimeout(timer);
-  }, [toast, paused]);
+  }, [toast, paused, undoing]);
 
   if (!toast) return null;
 
@@ -74,25 +77,41 @@ export function ToastViewport() {
     setToast(null);
   }
 
+  async function handleUndo() {
+    if (!toast.onUndo || undoing) return;
+    setUndoing(true);
+    try {
+      await toast.onUndo();
+    } finally {
+      setUndoing(false);
+      setToast(current => (current?.id === toast.id ? null : current));
+    }
+  }
+
   return (
     <div className="saved-toast-region" aria-live="polite" aria-atomic="true">
       <div
-        className="saved-toast"
+        className={toast.variant === 'error' ? 'saved-toast is-error' : 'saved-toast'}
         role="status"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
       >
         <span className="saved-toast-icon" aria-hidden="true">
-          <Bookmark size={18} fill="currentColor" />
+          {toast.variant === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
         </span>
         <strong className="saved-toast-title">{toast.title}</strong>
-        {toast.actionLabel && (
+        {toast.onUndo && (
+          <button type="button" className="saved-toast-undo" disabled={undoing} onClick={handleUndo}>
+            <RotateCcw size={13} aria-hidden="true" /> {undoing ? 'Undoing…' : toast.undoLabel}
+          </button>
+        )}
+        {!toast.onUndo && toast.actionLabel && (
           <button type="button" className="saved-toast-action" onClick={handleAction}>
             {toast.actionLabel}
           </button>
         )}
         <button type="button" className="saved-toast-close" aria-label="Dismiss notification" onClick={() => setToast(null)}>
-          <X size={17} />
+          <X size={15} />
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { ChevronDown, Mail, MapPin, Phone, Printer } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const mobileNumbers = [
   '01006069898',
@@ -10,6 +10,30 @@ const mobileNumbers = [
 
 export default function SiteFooter({ theme, home }) {
   const [contactOpen, setContactOpen] = useState(false);
+  const footerBottomRef = useRef(null);
+
+  useEffect(() => {
+    const el = footerBottomRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    let footerInView = false;
+    const sync = () => {
+      document.body.classList.toggle('hide-bottom-nav', footerInView && window.scrollY > 12);
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        footerInView = Boolean(entry?.isIntersecting);
+        sync();
+      },
+      { rootMargin: '0px 0px 16px 0px', threshold: 0 },
+    );
+    observer.observe(el);
+    window.addEventListener('scroll', sync, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', sync);
+      document.body.classList.remove('hide-bottom-nav');
+    };
+  }, []);
 
   return <footer className="site-footer">
     <div className="shell footer-inner">
@@ -62,7 +86,7 @@ export default function SiteFooter({ theme, home }) {
           </ul>
         </div>
       </address>
-      <div className="footer-bottom">
+      <div className="footer-bottom" ref={footerBottomRef}>
         <p>© 2026 Misr International University. All rights reserved.</p>
         <p className="footer-credit">
           <span>Designed &amp; developed by</span>

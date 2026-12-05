@@ -182,11 +182,51 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const state = await req.queueStore.read();
     res.json(state.tickets.filter(item => item.accountId === req.user.id).reverse().map(ticket => serializeTicket(state, ticket)));
   });
+  api.post('/tickets/:id/cancel', async (req, res) => {
+    await req.queueStore.change(state => {
+      const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
+      requireCondition(ticket, 'Ticket not found.', 404);
+      if (ticket.status === 'cancelled') return;
+      requireCondition(ticket.status === 'booked' && ticket.day >= queueClock().day, 'Only upcoming reservations can be cancelled before check-in.', 409);
+      requireCondition(ticket.day === req.body.day && ticket.start === req.body.start, 'Your reservation changed. Review the updated time and try again.', 409);
+      ticket.status = 'cancelled';
+      ticket.cancelledAt = Date.now();
+    });
+    res.json({ ok: true });
+  });
+  api.post('/tickets/:id/restore', async (req, res) => {
+    await req.queueStore.change(state => {
+      const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
+      requireCondition(ticket, 'Ticket not found.', 404);
+      if (ticket.status === 'booked') return;
+      const now = queueClock();
+      requireCondition(ticket.status === 'cancelled' && ticket.day >= now.day, 'This reservation can no longer be restored.', 409);
+      const conflict = state.tickets.find(item =>
+        item.id !== ticket.id &&
+        item.accountId === req.user.id &&
+        item.service === ticket.service &&
+        !['replaced', 'cancelled'].includes(item.status) &&
+        (item.day === ticket.day || (item.status === 'booked' && item.day >= now.day)),
+      );
+      requireCondition(!conflict, 'You already have another active reservation for this service.', 409);
+      const slot = availability(state, ticket.service, { day: ticket.day, minute: 0 }).find(item =>
+        item.start === ticket.start && item.end === ticket.end);
+      requireCondition(slot?.remaining, 'That arrival window is no longer available.', 409);
+      const [hours, minutes] = slot.end.split(':').map(Number);
+      requireCondition(ticket.day !== now.day || now.minute < hours * 60 + minutes, 'That arrival window has ended.', 409);
+      ticket.status = 'booked';
+      delete ticket.cancelledAt;
+    });
+    res.json({ ok: true });
+  });
   api.get('/tickets/:id/qr', async (req, res) => {
     const state = await req.queueStore.read();
     const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
     requireCondition(ticket, 'Ticket not found.', 404);
-    res.type('png').send(await renderTicketQr(ticket.token));
+    requireCondition(ticket.status !== 'cancelled', 'This reservation was cancelled.', 409);
+    requireCondition(ticket.status === 'booked' && ticket.day >= queueClock().day, 'This arrival QR pass is no longer active.', 409);
+    res.set('Cache-Control', 'no-store');
+    res.type('png').send(await renderTicketQr(ticket.token, ticket));
   });
   api.get('/push', (req, res) => res.json({ alias: push.alias(req.user.id) }));
   mountOperations(api, { queueClock, requireRole, push, deliverNotices });
@@ -197,9 +237,13 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     if (!url) return next();
     res.redirect(url);
   });
-  app.use(express.static(clientDirectory));
+  app.use(express.static(clientDirectory, {
+    setHeaders(res, file) {
+      if (file.endsWith('index.html') || file.endsWith('app-worker.js')) res.set('Cache-Control', 'no-cache');
+    },
+  }));
   app.get(['/home', '/help', '/profile', '/admissions', '/sign-in{/:panel}', '/services{/:service}{/book}', '/tickets{/:id}', '/staff{/:view}'], (req, res) => {
-    res.sendFile('index.html', { root: clientDirectory });
+    res.set('Cache-Control', 'no-cache').sendFile('index.html', { root: clientDirectory });
   });
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);

@@ -907,8 +907,14 @@
       box-shadow: none;
     }
     body:has(.admissions-sidebar) { scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
-    body:has(.admissions-sidebar) .site-footer { margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
-    body:has(.admissions-sidebar) .saved-toast-region { bottom: calc(82px + env(safe-area-inset-bottom)); }
+    .admissions-sidebar {
+      transition: transform 220ms cubic-bezier(.2, .6, .3, 1), opacity 180ms ease;
+    }
+    body.hide-bottom-nav .admissions-sidebar {
+      transform: translateY(calc(100% + 24px));
+      opacity: 0;
+      pointer-events: none;
+    }
     body:has(.admissions-sidebar) .admissions-save-tasks.is-sticky { bottom: calc(76px + env(safe-area-inset-bottom)); }
 
     main:has(.admissions-team-navigation) > .customer-nav { display: none; }

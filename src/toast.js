@@ -5,9 +5,12 @@ export function showSavedToast(options = {}) {
   const toast = {
     id: nextId++,
     title: options.title || 'Saved',
-    actionLabel: options.actionLabel || (options.href || options.onAction ? 'View saved' : ''),
+    variant: options.variant || 'ok',
+    actionLabel: options.actionLabel || (options.href || options.onAction ? 'View' : ''),
     href: options.href || '',
     onAction: typeof options.onAction === 'function' ? options.onAction : null,
+    undoLabel: options.undoLabel || (typeof options.onUndo === 'function' ? 'Undo' : ''),
+    onUndo: typeof options.onUndo === 'function' ? options.onUndo : null,
   };
   for (const listener of listeners) listener(toast);
   return toast.id;
@@ -34,7 +37,13 @@ export function describeSavedMutation(path, method, body, result) {
   if (silentWritePaths.some(prefix => clean === prefix || clean.startsWith(prefix + '/'))) return null;
 
   if (clean === '/tickets' && result?.id) {
-    return { title: 'Reservation saved', actionLabel: 'View saved', href: '/tickets/' + result.id };
+    return { title: 'Reservation confirmed', actionLabel: 'View', href: '/tickets/' + result.id };
+  }
+  if (/^\/tickets\/[^/]+\/cancel$/.test(clean)) {
+    return null;
+  }
+  if (/^\/tickets\/[^/]+\/restore$/.test(clean)) {
+    return { title: 'Reservation restored' };
   }
   if (clean === '/admissions/teams') {
     return { title: 'Team saved', actionLabel: 'View saved' };

@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
 import { brandImageUrl } from './media.js';
+import { crc16, scheduleRingCode, SCHEDULE_RING_RADIUS, SCHEDULE_RING_SECTORS } from '../src/circle-schedule.js';
 
 const CANVAS_SIZE = 640;
 
 const COLOR_WHITE = [255, 255, 255, 255];
-const COLOR_DARK_DISC = [28, 30, 34, 255];    // Sleek dark charcoal disc matching reference
+const COLOR_DARK_DISC = [28, 30, 34, 255];    // Sleek dark charcoal disc
 const COLOR_GREY_DASH = [132, 136, 144, 255]; // Soft medium grey dashes (bit 0)
-const COLOR_SYNC_RED = [176, 30, 48, 255];    // MIU burgundy 12-o'clock orientation anchor
+const COLOR_SYNC_RED = [168, 32, 47, 255];    // Exact MIU Accent Red (#a8202f) 12-o'clock anchor
 
 let cachedLogo = null;
 
@@ -22,17 +23,6 @@ async function loadLogo() {
       return null;
     });
   return cachedLogo;
-}
-
-export function crc16(bytes) {
-  let crc = 0xffff;
-  for (const byte of bytes) {
-    crc ^= byte << 8;
-    for (let i = 0; i < 8; i++) {
-      crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
-    }
-  }
-  return crc;
 }
 
 export function tokenToCodeHex(token) {
@@ -168,10 +158,12 @@ function drawCircularLogo(png, logo, cx, cy, badgeRadius) {
 
 // Ring radii as fractions of discRadius (shared contract with src/circle-decoder.js)
 export const RING_FRACTIONS = [0.42, 0.54, 0.66, 0.78, 0.90];
+export const RING_FRACTIONS_6 = [0.38, 0.48, 0.58, 0.68, 0.78, 0.90];
 export const SECTORS = 16;
 
-export async function renderTicketQr(token) {
+export async function renderTicketQr(token, schedule) {
   const bits = payloadBitsForToken(token);
+  const ringCode = schedule && scheduleRingCode(tokenToCodeHex(token), schedule);
   const png = new PNG({ width: CANVAS_SIZE, height: CANVAS_SIZE });
 
   // Pure white outer background
@@ -185,19 +177,19 @@ export async function renderTicketQr(token) {
   const cx = CANVAS_SIZE / 2;
   const cy = CANVAS_SIZE / 2;
   const discRadius = CANVAS_SIZE / 2 - 16;
+  const fractions = ringCode ? RING_FRACTIONS_6 : RING_FRACTIONS;
 
-  // 1. Dark circular disc
+  // 1. Single seamless dark circular disc
   fillCircle(png, cx, cy, discRadius, COLOR_DARK_DISC);
 
   // 2. Four inner concentric data rings (16 sectors x 4 rings = 64 bits)
-  // Adjacent identical bits connect into sleek long arcs (up to 3 sectors) for the exact reference look
   const step = (Math.PI * 2) / SECTORS;
   const baseAngle = -Math.PI / 2; // 12 o'clock
-  const halfThickness = discRadius * 0.032;
+  const halfThickness = discRadius * (ringCode ? 0.026 : 0.032);
 
   for (let ring = 0; ring < 4; ring++) {
-    const r = discRadius * RING_FRACTIONS[ring];
-    const gap = Math.max(0.085, 0.14 - ring * 0.014);
+    const r = discRadius * fractions[ring];
+    const gap = Math.max(0.08, 0.135 - ring * 0.014);
     let s = 0;
     while (s < SECTORS) {
       const bit = bits[ring * SECTORS + s];
@@ -212,10 +204,10 @@ export async function renderTicketQr(token) {
     }
   }
 
-  // 3. Outer ring (Ring 4): 12-o'clock MIU Burgundy orientation anchor + balanced white/grey decorative timing dashes
-  const outerR = discRadius * RING_FRACTIONS[4];
-  const outerGap = 0.075;
-  drawArcDash(png, cx, cy, outerR, halfThickness * 1.08, baseAngle + outerGap, baseAngle + step - outerGap, COLOR_SYNC_RED);
+  // 3. Orientation ring (Ring 4): 12-o'clock MIU Burgundy anchor + balanced white/grey dashes
+  const anchorR = discRadius * fractions[4];
+  const anchorGap = 0.075;
+  drawArcDash(png, cx, cy, anchorR, halfThickness * 1.08, baseAngle + anchorGap, baseAngle + step - anchorGap, COLOR_SYNC_RED);
 
   let s = 1;
   while (s < SECTORS) {
@@ -224,14 +216,37 @@ export async function renderTicketQr(token) {
     while (runEnd < SECTORS && runEnd - s < 2 && bits[(runEnd * 3 + 5) % 64] === bit) {
       runEnd++;
     }
-    const startA = baseAngle + s * step + outerGap;
-    const endA = baseAngle + runEnd * step - outerGap;
-    drawArcDash(png, cx, cy, outerR, halfThickness, startA, endA, bit ? COLOR_WHITE : COLOR_GREY_DASH);
+    const startA = baseAngle + s * step + anchorGap;
+    const endA = baseAngle + runEnd * step - anchorGap;
+    drawArcDash(png, cx, cy, anchorR, halfThickness, startA, endA, bit ? COLOR_WHITE : COLOR_GREY_DASH);
     s = runEnd;
   }
 
-  // 4. Clean white circle in the center with the red MIU logo inside
-  const centerCircleRadius = discRadius * 0.285;
+  // 4. Outermost 6th ring (Schedule Ring): exact same white/grey capsule style inside the same dark disc
+  if (ringCode) {
+    const ringStep = (Math.PI * 2) / SCHEDULE_RING_SECTORS;
+    const ringRadius = discRadius * fractions[5];
+    const ringGap = ringStep * 0.24;
+    const ringBits = [...ringCode].flatMap(value => {
+      const digit = Number.parseInt(value, 16);
+      return [3, 2, 1, 0].map(bit => (digit >> bit) & 1);
+    });
+    let sector = 0;
+    while (sector < SCHEDULE_RING_SECTORS) {
+      const bit = ringBits[sector];
+      let runEnd = sector + 1;
+      while (runEnd < SCHEDULE_RING_SECTORS && runEnd - sector < 3 && ringBits[runEnd] === bit) {
+        runEnd++;
+      }
+      const startA = baseAngle + sector * ringStep + ringGap;
+      const endA = baseAngle + runEnd * ringStep - ringGap;
+      drawArcDash(png, cx, cy, ringRadius, halfThickness, startA, endA, bit ? COLOR_WHITE : COLOR_GREY_DASH);
+      sector = runEnd;
+    }
+  }
+
+  // 5. Clean white circle in the center with the red MIU logo inside
+  const centerCircleRadius = discRadius * (ringCode ? 0.265 : 0.285);
   fillCircle(png, cx, cy, centerCircleRadius, COLOR_WHITE);
   const logo = await loadLogo();
   if (logo) drawCircularLogo(png, logo, cx, cy, centerCircleRadius - 4);

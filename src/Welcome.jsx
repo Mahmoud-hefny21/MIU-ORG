@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff, Headphones } from 'lucide-react';
 import { api } from './api.js';
 import { ErrorNote } from './components.jsx';
 import { loadGoogle } from './integrations.js';
@@ -88,5 +88,15 @@ export function SignIn({ config, onLogin, theme }) {
         <button className="button primary" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
       </form>
     {config?.googleClientId && <div className="login-google"><span className="login-divider">OR</span><div className="login-google-button" ref={googleMount} /></div>}
+    <footer className="login-help-bar">
+      <a className="login-help-link" href="/help">
+        <Headphones size={19} className="login-help-icon" aria-hidden="true" />
+        <span className="login-help-copy">
+          <strong>Need Help?</strong>
+          <small>Booking and ticket help</small>
+        </span>
+        <ChevronRight size={17} className="login-help-arrow" aria-hidden="true" />
+      </a>
+    </footer>
   </section>;
 }

@@ -65,4 +65,12 @@ test('admin customer workspaces create and show only the administrator’s own r
   assert.equal((await fixture.request('/tickets/' + id + '/qr', { cookie: admin })).status, 200);
   assert.equal((await fixture.request('/tickets/' + id + '/qr', { cookie: student })).status, 404);
   assert.equal((await fixture.store.read()).tickets[0].accountId, 'admin');
+  const cancelPath = '/tickets/' + id + '/cancel';
+  assert.equal((await fixture.request(cancelPath, { cookie: student, body })).status, 404);
+  assert.equal((await fixture.request(cancelPath, { cookie: admin, body: { ...body, start: '09:00' } })).status, 409);
+  assert.equal((await fixture.request(cancelPath, { cookie: admin, body })).status, 200);
+  assert.equal((await fixture.request(cancelPath, { cookie: admin, body })).status, 200);
+  assert.equal((await fixture.request('/tickets/' + id + '/qr', { cookie: admin })).status, 409);
+  assert.equal((await fixture.store.read()).tickets[0].status, 'cancelled');
+  assert.equal((await fixture.request(path, { cookie: admin, body: { ...body, requestId: randomUUID() } })).status, 201);
 });

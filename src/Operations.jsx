@@ -7,6 +7,7 @@ import Registrar from './Registrar.jsx';
 import Queues from './Queues.jsx';
 import FileRequests from './AdmissionsFileRequests.jsx';
 import { WalkIn } from './AdmissionsVisits.jsx';
+import RescheduleReservation from './RescheduleReservation.jsx';
 import './admissions.css';
 
 const titles = { arrivals: 'Arrival Verification', handoff: 'Room Handoffs', queues: 'Service Queues', admissions: 'Live Operations' };
@@ -31,7 +32,8 @@ export default function Operations({ user, view, embedded = false, initialTool =
   const [selectedTool, setSelectedTool] = useState(initialTool);
   const canConfigure = ['admin', 'admissions_office'].includes(user.role);
   const tools = [
-    ...(data?.canCheckIn ? [['check-in', 'Check-in'], ['walk-in', 'Walk-in']] : []),
+    ...(data?.canCheckIn ? [['check-in', 'Check-in']] : []),
+    ...(data?.canWalkIn ? [['walk-in', 'Walk-in']] : []),
     ['handoffs', 'Handoffs'],
     ...(view !== 'arrivals' || data?.fileRequests?.length ? [['files', 'File requests']] : []),
     ...(view === 'admissions' && data?.queues.length ? [['queues', 'Queues']] : []),
@@ -54,11 +56,14 @@ export default function Operations({ user, view, embedded = false, initialTool =
     finally { reload(); }
   }
 
-  const totalWaiting = (data?.queues ?? []).reduce((sum, q) => sum + (q.peopleAhead || 0), 0);
-  const totalServing = (data?.queues ?? []).filter(q => Boolean(q.nowServing)).length;
-  const totalStaffWorking = (data?.queues ?? []).reduce((sum, q) => sum + (q.staffWorking || 0), 0);
-  const totalCompleted = (data?.queues ?? []).reduce((sum, q) => sum + (q.completed || 0), 0);
-  const primaryServing = data?.queues?.find(q => q.nowServing)?.nowServing || '—';
+  const visibleQueues = (view === 'queues' && service)
+    ? (data?.queues ?? []).filter(q => q.key === service)
+    : (data?.queues ?? []);
+  const totalWaiting = visibleQueues.reduce((sum, q) => sum + (q.peopleAhead || 0), 0);
+  const totalServing = visibleQueues.filter(q => Boolean(q.nowServing)).length;
+  const totalStaffWorking = visibleQueues.reduce((sum, q) => sum + (q.staffWorking || 0), 0);
+  const totalCompleted = visibleQueues.reduce((sum, q) => sum + (q.completed || 0), 0);
+  const primaryServing = visibleQueues.find(q => q.nowServing)?.nowServing || '—';
   const totalHandoffs = data?.handoffs?.length ?? 0;
   const readyHandoffs = (data?.handoffs ?? []).filter(h => h.handoff === 'ready').length;
   const pendingHandoffs = totalHandoffs - readyHandoffs;
@@ -103,6 +108,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
       <a href="/staff/queues" aria-current={view === 'queues' ? 'page' : undefined}><LayoutList size={18} aria-hidden="true" /><span>Queue</span></a>
       <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}><ClipboardCheck size={18} aria-hidden="true" /><span>Handoffs</span></a>
     </nav>}
+    {data?.canReschedule && <RescheduleReservation submit={submit} />}
     {['arrivals', 'admissions'].includes(view) && data && <>
       <nav className="admissions-navigation" aria-label="Operations tools">
         {tools.map(([id, label]) => <button key={id} type="button" className={'button ' + (tool === id ? 'primary' : 'secondary')}
@@ -117,6 +123,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
       {tool === 'queues' && <Queues queues={data.queues} canConfigure={canConfigure} canCall={false} submit={submit} />}
     </>}
     {view === 'handoff' && data && <>
+      {data.canWalkIn && <details className="panel stack"><summary>Register walk-in</summary><WalkIn services={data.services} submit={submit} /></details>}
       <Registrar handoffs={room ? data.handoffs.filter(item => item.room === room) : data.handoffs}
         services={data.services} canEdit={data.canCheckIn} submit={submit} />
       <FileRequests requests={(data.fileRequests ?? []).filter(item => !room || item.room === room)} submit={submit} />

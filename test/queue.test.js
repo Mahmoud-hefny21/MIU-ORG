@@ -6,7 +6,21 @@ import { createApp } from '../server/index.js';
 import { hashPassword, roles } from '../server/auth.js';
 import { renderTicketQr, tokenToCodeHex } from '../server/qr.js';
 import { decodeMiuCircleCode } from '../src/circle-decoder.js';
-import { availability, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, updateSettings } from '../server/queue.js';
+import { scheduleRingCode } from '../src/circle-schedule.js';
+import { availability, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
+
+test('QR allocation rejects a matching visual code even when the full token differs', () => {
+  const state = initialState();
+  const old = '12345678-1234-4000-8000-000000000000';
+  const collision = '12345678-1234-4000-8000-000000000001';
+  const fresh = '23456789-1234-4000-8000-000000000000';
+  state.tickets.push({ token: old, status: 'cancelled' });
+  assert.notEqual(old, collision);
+  assert.equal(tokenToCodeHex(old), tokenToCodeHex(collision));
+  const candidates = [collision, fresh];
+  assert.equal(uniqueToken(state, () => candidates.shift()), fresh);
+  assert.throws(() => uniqueToken(state, () => collision), /unique QR pass/);
+});
 
 test('Cairo date, operating hours and independent queue positions', () => {
   const now = cairoNow(new Date('2026-12-01T22:15:00Z'));
@@ -33,9 +47,15 @@ test('tomorrow can be booked after closing and uses its own capacity and numberi
   const dayAfter = reserve(state, user, 'finance', { ...input, requestId: randomUUID(), day: '2027-01-02' }, clock);
   assert.equal(dayAfter.day, '2027-01-02');
   assert.equal(dayAfter.label, 'F001');
+  assert.throws(() => reserve(state, user, 'finance', { ...input, start: '07:00' }, clock), /no longer available/);
+  assert.equal(dayAfter.status, 'booked');
   const ticket = reserve(state, user, 'finance', input, clock);
   assert.equal(ticket.day, input.day);
   assert.equal(ticket.label, 'F001');
+  assert.equal(dayAfter.status, 'replaced');
+  assert.equal(dayAfter.replacedBy, ticket.id);
+  assert.equal(availability(state, 'finance', { day: dayAfter.day, minute: 0 })[0].remaining, 1);
+  assert.notEqual(dayAfter.token, ticket.token);
   assert.equal(reserve(state, user, 'finance', input, clock).id, ticket.id);
   assert.throws(() => reserve(state, user, 'finance', { ...input, requestId: randomUUID() }, clock), /no longer available/);
   assert.throws(() => updateSettings(state, 'finance', { start: '09:00', end: '15:00', capacity: 1 }, clock), /existing reservations/);
@@ -131,6 +151,12 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     const qr = '/tickets/' + ticket.id + '/qr';
     assert.equal((await request(qr, 'GET', student)).status, 404);
     assert.equal((await request(qr, 'GET', applicant)).headers.get('content-type'), 'image/png');
+    assert.equal((await request('/tickets/' + ticket.id + '/cancel', 'POST', applicant, { day: ticket.day, start: ticket.start })).status, 200);
+    assert.equal((await (await request('/tickets', 'GET', applicant)).json())[0].status, 'cancelled');
+    assert.equal((await request(qr, 'GET', applicant)).status, 409);
+    assert.equal((await request('/tickets/' + ticket.id + '/restore', 'POST', applicant, {})).status, 200);
+    assert.equal((await (await request('/tickets', 'GET', applicant)).json())[0].status, 'booked');
+    assert.equal((await request(qr, 'GET', applicant)).headers.get('content-type'), 'image/png');
     assert.equal((await request('/operations/lookup', 'POST', applicant, { code: ticket.token })).status, 403);
     const lookupRes = await request('/operations/lookup', 'POST', usher, { code: ticket.token });
     assert.equal(lookupRes.status, 200);
@@ -143,6 +169,7 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     const verify = { code: ticket.token, note: 'Test arrival' };
     assert.equal((await request('/operations/check-in', 'POST', applicant, verify)).status, 403);
     assert.equal((await request('/operations/check-in', 'POST', usher, verify)).status, 200);
+    assert.equal((await request(qr, 'GET', applicant)).status, 409);
     const handoffs = await (await request('/operations', 'GET', room007)).json();
     assert.equal(handoffs.handoffs[0].handoff, 'received');
     const handoffRoute = '/operations/handoff/' + ticket.id;
@@ -201,10 +228,6 @@ test('unique tokens, single-use check-in with timestamp, missed-appointment rebo
   // Different service on the same date stays independent
   const aFinance = reserve(state, alice, 'finance', { requestId: randomUUID(), day, start: '08:30' }, { day, minute: 8 * 60 });
   assert.notEqual(aFinance.token, a1.token);
-  // Same service on tomorrow stays independent
-  const aTomorrow = reserve(state, alice, 'registrar', { requestId: randomUUID(), day: '2026-12-05', start: '08:30', education: 'British' }, { day, minute: 8 * 60 });
-  assert.notEqual(aTomorrow.token, a1.token);
-
   // Second reservation for same service & date blocked while window is still open
   assert.throws(
     () => reserve(state, alice, 'registrar', { requestId: randomUUID(), day, start: '09:30', education: 'British' }, { day, minute: 8 * 60 + 45 }),
@@ -306,7 +329,9 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
     const qrRes = await request('/tickets/' + t1.id + '/qr', 'GET', app1);
     assert.equal(qrRes.status, 200);
     const qrPng = PNG.sync.read(Buffer.from(await qrRes.arrayBuffer()));
-    assert.equal(decodeMiuCircleCode(new Uint8ClampedArray(qrPng.data), qrPng.width, qrPng.height), tokenToCodeHex(t1.token));
+    const code = tokenToCodeHex(t1.token);
+    assert.equal(decodeMiuCircleCode(new Uint8ClampedArray(qrPng.data), qrPng.width, qrPng.height),
+      code + '.' + scheduleRingCode(code, t1));
 
     // Applicant 2 checks in and gets called, then time moves past 09:00 so Applicant 1 is eligible for rebooking OR late admission
     currentMinute = 8 * 60 + 40;

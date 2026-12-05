@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Clock3, Download, Headphones, MapPin, QrCode, Ticket } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CalendarDays, Check, ChevronDown, ChevronRight, Clock3, Download, Headphones, MapPin, QrCode, RotateCcw, Ticket, X, XCircle } from 'lucide-react';
 import { api, date, reservationRequestId, windowLabel } from './api.js';
+import { showSavedToast } from './toast.js';
 import { CampusPhoto, ErrorNote, ErrorScreen, Hours, LoadingScreen, Section, serviceIcons, serviceNames, useData } from './components.jsx';
+
+const shortDateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+function shortDate(day) {
+  if (!day) return '';
+  const parsed = new Date(day + 'T12:00:00Z');
+  return Number.isNaN(parsed.getTime()) ? date(day) : shortDateFmt.format(parsed);
+}
 
 export function customerServicesPath(workspaceRole) {
   return workspaceRole ? '/admin/customer-services/' + workspaceRole : '/services';
@@ -22,6 +30,47 @@ export function customerTicketsLink(workspaceRole, id) {
 
 function serviceLink(id, workspaceRole) {
   return workspaceRole ? '/staff/' + workspaceRole + '?service=' + encodeURIComponent(id) : '/services/' + id;
+}
+
+function ReservationConfirmation({ title, variant = 'cancel', rows = [], children, action, backLabel = 'Go back', onBack, onConfirm }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (el && !el.open) el.showModal();
+  }, []);
+  const HeaderIcon = variant === 'change' ? CalendarDays : AlertTriangle;
+  return <dialog
+    ref={dialog}
+    className="reservation-confirmation"
+    aria-labelledby="reservation-confirmation-title"
+    onCancel={event => { event.preventDefault(); onBack(); }}
+    onClick={event => { if (event.target === dialog.current) onBack(); }}
+  >
+    <div className="reservation-confirm-head">
+      <div className="reservation-confirm-title">
+        <span className="reservation-confirm-icon" aria-hidden="true"><HeaderIcon size={18} /></span>
+        <h2 id="reservation-confirmation-title">{title}</h2>
+      </div>
+      <button type="button" className="mobile-menu-close" aria-label="Close" onClick={onBack}><X size={17} /></button>
+    </div>
+    <div className="reservation-confirm-body">
+      {rows.length > 0 && (
+        <dl className="reservation-confirm-summary">
+          {rows.map(({ label, value, highlight }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={highlight ? 'is-highlight' : undefined}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <p>{children}</p>
+      <div className="reservation-confirm-actions">
+        <button type="button" className="button secondary" autoFocus onClick={onBack}>{backLabel}</button>
+        <button type="button" className="button primary" onClick={onConfirm}>{action}</button>
+      </div>
+    </div>
+  </dialog>;
 }
 
 export function Services({ workspaceRole }) {
@@ -177,6 +226,7 @@ export function Booking({ service, showBooking, workspaceRole }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingReservation, setPendingReservation] = useState(null);
+  const [confirmChange, setConfirmChange] = useState(null);
   const [chosenDay, setChosenDay] = useState('');
 
   useEffect(() => {
@@ -203,6 +253,13 @@ export function Booking({ service, showBooking, workspaceRole }) {
     if (!selection || busy) return;
     const fields = new FormData(event.currentTarget);
     const reservation = pendingReservation || { ...selection, education, faculty: fields.get('faculty'), major: fields.get('major') };
+    if (!pendingReservation && ['change_day', 'rebook_missed'].includes(bookingState?.status)) {
+      setConfirmChange(reservation);
+      return;
+    }
+    await saveReservation(reservation);
+  }
+  async function saveReservation(reservation) {
     setPendingReservation(reservation);
     setBusy(true);
     setNotice('');
@@ -217,6 +274,27 @@ export function Booking({ service, showBooking, workspaceRole }) {
   }
 
   return <div className="workspace service-detail-page">
+    {confirmChange && <ReservationConfirmation
+      variant="change"
+      title="Change reservation?"
+      action="Confirm new time"
+      backLabel="Keep current"
+      rows={[
+        { label: 'Service', value: service.name },
+        { label: 'New date', value: date(confirmChange.day) },
+        { label: 'New time', value: (() => {
+          const matched = slots.find(s => s.start === confirmChange.start);
+          return matched ? windowLabel(matched.start, matched.end) : confirmChange.start;
+        })(), highlight: true },
+      ]}
+      onBack={() => setConfirmChange(null)}
+      onConfirm={() => {
+        setConfirmChange(null);
+        saveReservation(confirmChange);
+      }}
+    >
+      Your previous reservation will be replaced once this change is confirmed.
+    </ReservationConfirmation>}
     <a className="text-button back" href={customerServicesLink(workspaceRole)}><ArrowLeft size={17} /> Services</a>
     <header className="panel service-hub-head">
       <CampusPhoto caption={false} />
@@ -300,64 +378,104 @@ export function Booking({ service, showBooking, workspaceRole }) {
               })}
             </div>
           </div>
-          {data.rooms && <div className="booking-field">
-            <label htmlFor="education-select" className="booking-field-label">Educational system</label>
-            <select id="education-select" className={'booking-select' + (!education ? ' is-placeholder' : '')}
-              required disabled={Boolean(pendingReservation)} value={education} onChange={event => setEducation(event.target.value)}>
-              <option value="">Select your educational system</option>
-              {Object.keys(data.rooms).map(value => <option key={value}>{value}</option>)}
-            </select>
-          </div>}
-          {service.routed && <div className="admissions-fields">
-            <label>Faculty<input name="faculty" maxLength={100} /></label>
-            <label>Major<input name="major" maxLength={100} /></label>
-          </div>}
-          {data.rooms && education && !service.routed && (
-            <p className="pill"><MapPin size={15} /> Assigned room: {data.rooms[education]}</p>
-          )}
-          {bookingState?.status === 'rebook_missed' && (
-            <p className="pill" role="status">
-              Rebooking issues a new QR and marks {bookingState.label} ({windowLabel(bookingState.start, bookingState.end)}) as Replaced.
-            </p>
-          )}
-          {blockedForDay && (
-            <div className="booking-blocked-box" role="status">
-              <p>{bookingState.reason}</p>
-              <a className="button secondary" href={customerTicketsLink(workspaceRole, bookingState.ticketId)}><Ticket size={16} /> View ticket {bookingState.label}</a>
+          {blockedForDay ? (
+            <div className="booking-active-ticket" role="status">
+              <div className="booking-active-ticket-top">
+                <div>
+                  <span className="booking-active-eyebrow">Your ticket</span>
+                  <strong className="booking-active-code">{bookingState.label}</strong>
+                </div>
+                <span className="pill">{statuses[bookingState.ticketStatus] || 'Confirmed'}</span>
+              </div>
+              <div className="booking-active-ticket-body">
+                {(bookingState.start || bookingState.room) && (
+                  <div className="booking-active-meta">
+                    {bookingState.start && bookingState.end && (
+                      <span><Clock3 size={14} aria-hidden="true" /> {windowLabel(bookingState.start, bookingState.end)}</span>
+                    )}
+                    {bookingState.room && (
+                      <span><MapPin size={14} aria-hidden="true" /> {bookingState.room}</span>
+                    )}
+                  </div>
+                )}
+                <p className="booking-active-note">
+                  {bookingState.ticketStatus === 'completed'
+                    ? 'This visit is already completed for today.'
+                    : bookingState.ticketStatus === 'checked_in' || bookingState.ticketStatus === 'called'
+                      ? 'You are checked in. Open your ticket to track your turn.'
+                      : 'You already have a reservation for this day. Open your QR pass or pick another day above.'}
+                </p>
+                <a className="button primary booking-submit-btn" href={customerTicketsLink(workspaceRole, bookingState.ticketId)}>
+                  <Ticket size={16} aria-hidden="true" /> Open ticket {bookingState.label} <ChevronRight size={16} aria-hidden="true" />
+                </a>
+              </div>
             </div>
-          )}
-          <TimeSlotPicker
-            slots={slots}
-            value={selectedSlot ? selection.start : ''}
-            disabled={blockedForDay || Boolean(pendingReservation)}
-            onChange={start => {
-              setSelection({ start, day: bookingDay.day, requestId: reservationRequestId() });
-              setNotice('');
-            }}
-          />
-          <ErrorNote message={notice} />
-          {workspaceRole && <p className="muted">This reservation will be made in your name using your Admin account.</p>}
-          {pendingReservation ? (
-            <button className="button primary booking-submit-btn" disabled={busy}>{busy ? 'Confirming…' : 'Retry confirmation'}</button>
-          ) : (
-            <button className="button primary booking-submit-btn" disabled={blockedForDay || !selectedSlot || Boolean(data.rooms && !education)}>
-              {bookingState?.status === 'rebook_missed' ? 'Confirm new reservation' : 'Confirm reservation'}
-            </button>
-          )}
+          ) : <>
+            {data.rooms && <div className="booking-field">
+              <label htmlFor="education-select" className="booking-field-label">Educational system</label>
+              <select id="education-select" className={'booking-select' + (!education ? ' is-placeholder' : '')}
+                required disabled={Boolean(pendingReservation)} value={education} onChange={event => setEducation(event.target.value)}>
+                <option value="">Select your educational system</option>
+                {Object.keys(data.rooms).map(value => <option key={value}>{value}</option>)}
+              </select>
+            </div>}
+            {service.routed && <div className="admissions-fields">
+              <label>Faculty<input name="faculty" maxLength={100} /></label>
+              <label>Major<input name="major" maxLength={100} /></label>
+            </div>}
+            {data.rooms && education && !service.routed && (
+              <p className="pill"><MapPin size={15} /> Assigned room: {data.rooms[education]}</p>
+            )}
+            {bookingState?.status === 'rebook_missed' && (
+              <p className="pill" role="status">
+                Rebooking issues a new QR and marks {bookingState.label} ({windowLabel(bookingState.start, bookingState.end)}) as Replaced.
+              </p>
+            )}
+            {bookingState?.status === 'change_day' && <p className="muted">
+              Confirming this date replaces your previous {bookingState.previous.length === 1 ? 'reservation' : 'reservations'} for this service
+              {' (' + bookingState.previous.map(item => item.label + ' · ' + date(item.day)).join(', ') + ').'}
+            </p>}
+            <TimeSlotPicker
+              slots={slots}
+              value={selectedSlot ? selection.start : ''}
+              disabled={Boolean(pendingReservation)}
+              onChange={start => {
+                setSelection({ start, day: bookingDay.day, requestId: reservationRequestId() });
+                setNotice('');
+              }}
+            />
+            <ErrorNote message={notice} />
+            {workspaceRole && <p className="muted">This reservation will be made in your name using your Admin account.</p>}
+            {pendingReservation ? (
+              <button className="button primary booking-submit-btn" disabled={busy}>{busy ? 'Confirming…' : 'Retry confirmation'}</button>
+            ) : (
+              <button className="button primary booking-submit-btn" disabled={!selectedSlot || Boolean(data.rooms && !education)}>
+                {bookingState?.status === 'change_day' ? 'Confirm date change' :
+                  bookingState?.status === 'rebook_missed' ? 'Confirm new reservation' : 'Confirm reservation'}
+              </button>
+            )}
+          </>}
         </form>
       </div>
     ) : !error && <LoadingScreen label="Loading your page…" />)}
   </div>;
 }
 
-const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', skipped: 'Waiting to return', completed: 'Completed', replaced: 'Replaced' };
+const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', skipped: 'Waiting to return', completed: 'Completed', replaced: 'Replaced', cancelled: 'Cancelled' };
+const inactive = ticket => ['replaced', 'cancelled'].includes(ticket.status);
 const checkInClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
 export function Tickets({ focused, workspaceRole }) {
-  const { data, error } = useData(customerTicketsPath(workspaceRole), 10000);
+  const { data, error, reload } = useData(customerTicketsPath(workspaceRole), 10000);
   const [past, setPast] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [cancelling, setCancelling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(null);
   const active = focused ? data?.find(ticket => ticket.id === focused) : null;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const isPastTicket = ticket => ticket.status === 'completed' || ticket.status === 'replaced' || ticket.day < today;
+  const isPastTicket = ticket => ticket.status === 'completed' || inactive(ticket) || ticket.day < today;
+  const hasArrivalPass = ticket => ticket.status === 'booked' && ticket.day >= today;
+  const ticketStatus = ticket => ticket.status === 'booked' && ticket.day < today ? 'Expired' : statuses[ticket.status];
+  const closed = active && isPastTicket(active);
   const upcomingCount = data ? data.filter(ticket => !isPastTicket(ticket)).length : 0;
   const pastCount = data ? data.filter(ticket => isPastTicket(ticket)).length : 0;
   const visibleTickets = data?.filter(ticket => isPastTicket(ticket) === past);
@@ -387,7 +505,7 @@ export function Tickets({ focused, workspaceRole }) {
         )}
       </div>
     </header>
-    <ErrorNote message={error} />
+    <ErrorNote message={error || cancelError} />
     {data && focused && !active && (
       <ErrorScreen
         compact
@@ -410,57 +528,199 @@ export function Tickets({ focused, workspaceRole }) {
           <a className={`account-card ticket-summary-card is-${ticket.status}`} key={ticket.id} href={customerTicketsLink(workspaceRole, ticket.id)}>
             <div className="ticket-card-top">
               <strong className="ticket-card-code">{ticket.label}</strong>
-              <span className="pill">{statuses[ticket.status]}</span>
+              <span className="pill">{ticketStatus(ticket)}</span>
             </div>
             <div className="ticket-card-body">
               <strong>{(ticket.serviceName || serviceNames[ticket.service] || ticket.service)}</strong>
               <span className="ticket-card-meta"><MapPin size={14} /> {ticket.room}</span>
               <span className="ticket-card-meta"><Clock3 size={14} /> {date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</span>
             </div>
-            <span className="card-action">{ticket.status === 'replaced' || ticket.status === 'completed' ? 'View details' : 'Open QR pass'} <ChevronRight size={15} /></span>
+            <span className="card-action">{hasArrivalPass(ticket) ? 'Open QR pass' : 'View details'} <ChevronRight size={15} /></span>
           </a>
         ))}
       </div>
     </>}
     {active && (
-      <div className="ticket-focus-grid">
-        <div className="ticket panel">
-          {active.status !== 'replaced' && <span className="ticket-check"><Check size={28} /></span>}
-          <span className="pill">{statuses[active.status]}</span>
-          <h2>{(active.serviceName || serviceNames[active.service] || active.service)}</h2>
-          <strong className="ticket-number">{active.label}</strong>
-          {active.status === 'replaced' ? (
-            <p className="error" role="status">This ticket was replaced by a newer reservation and can no longer be used for check-in.</p>
-          ) : (
-            <div className="qr"><img src={'/api/tickets/' + active.id + '/qr'} alt={'Arrival verification QR for ticket ' + active.label} /></div>
-          )}
-          <Hours>{date(active.day)} · {windowLabel(active.start, active.end)}</Hours>
-          <p className="hours"><MapPin size={17} />{active.room}</p>
-          {active.checkedInAt && <p className="muted">Checked in at {checkInClock.format(new Date(active.checkedInAt))}{active.admittedLate ? ' (late arrival)' : ''}</p>}
-          {active.status !== 'replaced' && (
-            <a className="button primary" href={'/api/tickets/' + active.id + '/qr'} download={active.label + '-QR.png'}><Download size={17} /> Download QR</a>
-          )}
-        </div>
-        {active.status !== 'replaced' && (
-          <div className="stack">
-            <article className="panel queue-compact-card">
-              <div className="queue-compact-top">
-                <div>
-                  <span className="queue-compact-eyebrow">Now serving</span>
-                  {active.nowServing ? <strong>{active.nowServing}</strong> : <span className="queue-compact-idle">Queue not started yet</span>}
-                </div>
-                <dl className="queue-compact-stats">
-                  <div><dt>Ahead</dt><dd>{active.peopleAhead}</dd></div>
-                  <div><dt>Est. wait</dt><dd>{active.estimatedMinutes} min</dd></div>
-                  <div><dt>{active.service === 'advising' ? 'Advisors' : 'Staff'}</dt><dd>{active.staffWorking ?? 0}</dd></div>
+      <div className={closed ? 'ticket-focus-grid is-single' : 'ticket-focus-grid'}>
+        <div className={closed ? 'ticket panel is-inactive' : 'ticket panel'}>
+          <div className={closed && active.status !== 'completed' ? 'ticket-pass-head is-inactive' : 'ticket-pass-head'}>
+            <div className="ticket-pass-id">
+              <span className="ticket-pass-service">{(active.serviceName || serviceNames[active.service] || active.service)}</span>
+              <strong className={closed && active.status !== 'completed' ? 'ticket-pass-code is-inactive' : 'ticket-pass-code'}>{active.label}</strong>
+            </div>
+            <span className={closed ? 'pill is-muted' : 'pill ticket-pass-status'}>{ticketStatus(active)}</span>
+          </div>
+
+          <div className="ticket-pass-body">
+            {!hasArrivalPass(active) ? (
+              <>
+                <p className="ticket-inactive-note">
+                  {active.status === 'cancelled'
+                    ? 'This reservation was cancelled and its QR pass is no longer active.'
+                    : active.status === 'replaced' ? 'This ticket was replaced by a newer reservation.'
+                    : active.status === 'completed' ? 'Your visit is complete.'
+                    : active.day < today ? 'This reservation has ended.' : 'Your arrival is recorded. Keep your ticket number ready.'}
+                </p>
+                <dl className="reservation-confirm-summary ticket-inactive-details">
+                  <div><dt>Date</dt><dd>{date(active.day)}</dd></div>
+                  <div><dt>Time</dt><dd>{windowLabel(active.start, active.end)}</dd></div>
+                  <div><dt>Location</dt><dd>{active.room}</dd></div>
+                  {active.checkedInAt && <div><dt>Checked in</dt><dd>{checkInClock.format(new Date(active.checkedInAt))}{active.admittedLate ? ' (late arrival)' : ''}</dd></div>}
                 </dl>
+                {closed && <div className="ticket-actions">
+                  <a className="button primary" href={serviceLink(active.service, workspaceRole)}>
+                    <CalendarDays size={16} aria-hidden="true" /> Book a new time
+                  </a>
+                </div>}
+              </>
+            ) : (
+              <>
+                <div className="ticket-qr-stage">
+                  <div className="qr"><img src={'/api/tickets/' + active.id + '/qr?v=' + encodeURIComponent(active.day + '-' + active.start)} alt={'Arrival verification QR for ticket ' + active.label} /></div>
+                </div>
+                <div className="ticket-pass-meta" aria-label="Reservation details">
+                  <span className="is-date"><CalendarDays size={14} aria-hidden="true" /> {shortDate(active.day)}</span>
+                  <span className="is-room" title={active.room}><MapPin size={14} aria-hidden="true" /> <span>{active.room}</span></span>
+                  <span className="is-time"><Clock3 size={14} aria-hidden="true" /> {windowLabel(active.start, active.end)}{active.checkedInAt ? ` · Checked in ${checkInClock.format(new Date(active.checkedInAt))}` : ''}</span>
+                </div>
+                <div className={active.status === 'booked' && active.day >= today ? 'ticket-actions is-split' : 'ticket-actions'}>
+                  <a className="button primary" href={'/api/tickets/' + active.id + '/qr'} download={active.label + '-QR.png'}><Download size={15} /> Download QR</a>
+                  {active.status === 'booked' && active.day >= today && <button type="button" className="button secondary" disabled={cancelling}
+                    onClick={() => setConfirmCancel(active)}>{cancelling ? 'Cancelling…' : 'Cancel'}</button>}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+        {!closed && (
+          <div className="stack">
+            <article className="panel ticket-live-card" aria-label="Live queue tracker">
+              <div className="ticket-live-head">
+                <div className="ticket-live-title">
+                  <span className="live-dot" aria-hidden="true" />
+                  <h3>Live Queue</h3>
+                </div>
+                <span className={(active.staffWorking ?? 0) > 0 ? 'pill live-pill' : 'pill'}>
+                  {active.staffWorking ?? 0} {active.service === 'advising' ? 'advisors' : 'staff'}
+                </span>
               </div>
-              <p className="queue-compact-note"><Clock3 size={14} /> Wait time is a live estimate and updates as the queue moves.</p>
+
+              <div className="ticket-live-hero">
+                <div className={active.status === 'called' ? 'ticket-live-box is-called' : 'ticket-live-box is-burgundy'}>
+                  <span className="ticket-live-eyebrow">Now serving</span>
+                  <strong className="ticket-live-big">
+                    {active.status === 'called' ? active.label : (active.nowServing || '—')}
+                  </strong>
+                  <small>
+                    {active.status === 'called'
+                      ? 'Your turn now'
+                      : active.nowServing
+                        ? `You: ${active.label}`
+                        : 'Not started'}
+                  </small>
+                </div>
+
+                <div className="ticket-live-box is-soft">
+                  <span className="ticket-live-eyebrow">Est. wait</span>
+                  <strong className="ticket-live-big">
+                    {active.status === 'called'
+                      ? 'Now'
+                      : active.day > today
+                        ? 'Visit day'
+                        : active.estimatedMinutes > 0
+                          ? `${active.estimatedMinutes} min`
+                          : active.peopleAhead === 0 && active.status === 'checked_in'
+                            ? 'Up next'
+                            : '0 min'}
+                  </strong>
+                  <small>
+                    {active.status === 'called'
+                      ? active.room
+                      : active.day > today
+                        ? date(active.day)
+                        : active.peopleAhead === 0
+                          ? 'No one ahead'
+                          : `${active.peopleAhead} ahead`}
+                  </small>
+                </div>
+              </div>
+
+              <ol className="ticket-progress" aria-label="Visit progress">
+                <li className="is-done">
+                  <span className="ticket-progress-dot"><Check size={11} aria-hidden="true" /></span>
+                  <span>Booked</span>
+                </li>
+                <li className={active.status === 'booked' ? 'is-current' : 'is-done'}>
+                  <span className="ticket-progress-dot">
+                    {active.status === 'booked' ? '2' : <Check size={11} aria-hidden="true" />}
+                  </span>
+                  <span>Check-in</span>
+                </li>
+                <li className={active.status === 'called' ? 'is-current' : active.status === 'completed' ? 'is-done' : ''}>
+                  <span className="ticket-progress-dot">
+                    {active.status === 'completed' ? <Check size={11} aria-hidden="true" /> : '3'}
+                  </span>
+                  <span>Your turn</span>
+                </li>
+              </ol>
+
+              <p className={active.status === 'called' ? 'ticket-live-hint is-called' : 'ticket-live-hint'}>
+                <Clock3 size={14} aria-hidden="true" />
+                <span>
+                  {active.status === 'called'
+                    ? `Please head to ${active.room} now.`
+                    : active.status === 'checked_in'
+                      ? 'Wait estimate updates automatically as tickets are called.'
+                      : active.day > today
+                        ? 'Live queue activates on your visit day.'
+                        : 'Scan your QR pass with the usher on arrival to join the queue.'}
+                </span>
+              </p>
             </article>
           </div>
         )}
       </div>
     )}
+    {confirmCancel && <ReservationConfirmation
+      variant="cancel"
+      title="Cancel reservation?"
+      action="Yes, cancel"
+      backLabel="Keep reservation"
+      rows={[
+        { label: 'Ticket', value: confirmCancel.label, highlight: true },
+        { label: 'Date', value: date(confirmCancel.day) },
+        { label: 'Time', value: windowLabel(confirmCancel.start, confirmCancel.end) },
+      ]}
+      onBack={() => setConfirmCancel(null)}
+      onConfirm={async () => {
+        const target = confirmCancel;
+        setConfirmCancel(null);
+        setCancelling(true);
+        setCancelError('');
+        try {
+          await api('/tickets/' + target.id + '/cancel', 'POST', { day: target.day, start: target.start });
+          showSavedToast({
+            title: `Ticket ${target.label} cancelled`,
+            undoLabel: 'Undo',
+            onUndo: async () => {
+              try {
+                await api('/tickets/' + target.id + '/restore', 'POST', {});
+                setCancelError('');
+                reload();
+                showSavedToast({ title: `Ticket ${target.label} restored` });
+              } catch (error) {
+                setCancelError(error.message);
+                showSavedToast({ title: error.message || 'Could not restore reservation', variant: 'error' });
+              }
+            },
+          });
+        }
+        catch (error) { setCancelError(error.message); }
+        finally { reload(); setCancelling(false); }
+      }}
+    >
+      Your arrival window will be released and this ticket will no longer be valid.
+    </ReservationConfirmation>}
     {!data && !error && <LoadingScreen label="Loading your page…" />}
   </div>;
 }
@@ -470,7 +730,7 @@ export function CustomerHome({ campusImage, workspaceRole }) {
   const { data: services, error: serviceError } = useData(customerServicesPath(workspaceRole));
   const reservationList = useRef(null);
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const active = (tickets || []).filter(ticket => ticket.status !== 'completed' && ticket.status !== 'replaced' && ticket.day >= today)
+  const active = (tickets || []).filter(ticket => ticket.status !== 'completed' && !inactive(ticket) && ticket.day >= today)
     .sort((a, b) => Number(b.status === 'called') - Number(a.status === 'called') ||
       (a.day + a.start).localeCompare(b.day + b.start));
   return <div className="workspace customer-home">
@@ -478,7 +738,7 @@ export function CustomerHome({ campusImage, workspaceRole }) {
     <section className="customer-banner">
       <CampusPhoto url={campusImage} caption={false} />
       <div className="customer-banner-copy">
-        <span className="hero-badge">MIU Smart Queue</span>
+        <span className="hero-badge">{workspaceRole ? `MIU Smart Queue · ${workspaceRole === 'student' ? 'Student' : 'Applicant'}` : 'MIU Smart Queue'}</span>
         <h1>Book your visit. <em>Track your turn.</em></h1>
         <p>Reserve an arrival window and keep your queue ticket ready.</p>
         <div className="hero-meta">
@@ -487,7 +747,6 @@ export function CustomerHome({ campusImage, workspaceRole }) {
         </div>
       </div>
     </section>
-    {workspaceRole && <p className="muted">{workspaceRole === 'student' ? 'Student' : 'Applicant'} services</p>}
     <ErrorNote message={ticketError || serviceError} />
     {active.length > 0 && <section className="next-service" aria-labelledby="next-service-title">
       <div className="next-heading">
@@ -499,18 +758,20 @@ export function CustomerHome({ campusImage, workspaceRole }) {
       </div>
       <div className="reservation-list" ref={reservationList}>
         {active.map(ticket => <article className="reservation-slide" key={ticket.id}>
-          <div className="reservation-slide-main">
+          <div className="reservation-slide-top">
             <div className="reservation-slide-head">
               <strong>{ticket.label}</strong>
               <span className="pill">{statuses[ticket.status]}</span>
-              <span className="reservation-slide-service">{(ticket.serviceName || serviceNames[ticket.service] || ticket.service)} · {ticket.room}</span>
             </div>
-            <p className="reservation-slide-meta">
-              <span>{date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</span>
-              {ticket.status !== 'called' && <span>Est. wait {ticket.estimatedMinutes} min</span>}
-            </p>
+            <a className="button secondary" href={customerTicketsLink(workspaceRole, ticket.id)}>View ticket <ChevronRight size={15} /></a>
           </div>
-          <a className="button secondary" href={customerTicketsLink(workspaceRole, ticket.id)}>View ticket <ChevronRight size={15} /></a>
+          <div className="reservation-slide-meta">
+            <span><MapPin size={13} aria-hidden="true" /> {(ticket.serviceName || serviceNames[ticket.service] || ticket.service)} · {ticket.room}</span>
+            <span><Clock3 size={13} aria-hidden="true" /> {date(ticket.day)} · {windowLabel(ticket.start, ticket.end)}</span>
+            {ticket.day === today && ticket.status !== 'called' && (
+              <span className="is-wait">Est. {ticket.estimatedMinutes} min</span>
+            )}
+          </div>
         </article>)}
       </div>
     </section>}
