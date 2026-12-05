@@ -1203,11 +1203,19 @@
   .workspace .intro { max-width: 72ch; margin-bottom: 18px; }
   .workspace .primary { border-radius: 999px; }
 
-  .section { margin: 24px 0; }
+  .section {
+    display: grid;
+    gap: 14px;
+    margin: 24px 0;
+  }
+  .service-detail-page .section,
+  .admissions-main .section {
+    margin: 0;
+  }
   .section > h2 {
     border-left: 5px solid var(--accent);
     padding-left: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 0;
     font-size: 1.12rem;
     font-weight: 840;
     line-height: 1.25;
@@ -1811,10 +1819,6 @@
     gap: 14px;
     padding: 20px;
   }
-  .help-card-head {
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--line);
-  }
   .help-info-card h2 {
     display: flex;
     align-items: center;
@@ -1875,32 +1879,6 @@
   .help-route-copy p {
     font-size: .83rem;
     line-height: 1.45;
-  }
-  .help-route-rooms {
-    display: grid;
-    gap: 6px;
-    margin-top: 4px;
-  }
-  .help-route-room {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 6px 10px;
-    border-radius: 9px;
-    border: 1px solid var(--line);
-    background: var(--card);
-    font-size: .8rem;
-  }
-  .help-route-room span {
-    color: var(--muted);
-    font-weight: 560;
-  }
-  .help-route-room strong {
-    flex: 0 0 auto;
-    color: var(--brand);
-    font-weight: 780;
-    white-space: nowrap;
   }
   .help-faq-list {
     display: grid;
@@ -2265,14 +2243,6 @@
     background: rgb(255 255 255 / .14);
     border: 1px solid rgb(255 255 255 / .24);
     color: #ffffff;
-  }
-  .reservation-confirm-eyebrow {
-    display: block;
-    font-size: .7rem;
-    font-weight: 780;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    color: rgb(255 255 255 / .78);
   }
   .reservation-confirm-head h2 {
     margin: 2px 0 0;
@@ -3712,6 +3682,5 @@
       border: 1px solid #111827 !important;
       box-shadow: none !important;
     }
-    .ticket-number { color: #111827 !important; }
   }
 }

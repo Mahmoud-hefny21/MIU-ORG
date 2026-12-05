@@ -307,6 +307,10 @@ export function Arrival({ submit, services = [] }) {
             {preview.fileRequirement && <div><dt>File preparation</dt><dd>{preview.fileRequirement}</dd></div>}
           </dl>
           {blockedReason && <p className="error" role="alert">{blockedReason}</p>}
+          <button type="button" className="text-button" disabled={busy} onClick={() => {
+            lookupVersion.current++;
+            setPreview(null); setLateCandidate(null); setCode(''); setNote(''); setVisit({}); setRouting({ service: '', room: '' });
+          }}>Check another ticket</button>
         </article>
       )}
 

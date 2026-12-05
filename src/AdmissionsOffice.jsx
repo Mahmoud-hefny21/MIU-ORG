@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { CalendarClock, ChartNoAxesColumn, ClipboardList, FileSpreadsheet, LayoutDashboard, Megaphone, Settings, Users } from 'lucide-react';
-import { AdmissionsNavigation, AdmissionsWorkspace, MembershipEditor } from './admissions-components.jsx';
+import { AdmissionsNavigation, AdmissionsWorkspace, MembershipEditor, useAdmissionsView } from './admissions-components.jsx';
 import MembershipImport from './MembershipImport.jsx';
 import AdmissionsScheduling from './AdmissionsScheduling.jsx';
 import Operations from './Operations.jsx';
@@ -29,12 +28,8 @@ const officeViewMeta = {
 };
 
 export default function AdmissionsOffice({ user }) {
-  const [selection, setSelection] = useState(() => {
-    const view = new URLSearchParams(window.location.search).get('view');
-    return { view: pages.some(([id]) => id === view) ? view : 'home' };
-  });
+  const [selection, navigate] = useAdmissionsView(pages);
   const { view } = selection;
-  const navigate = (view, options) => setSelection({ ...options, view });
   const adminLink = user.role === 'admin' ? { href: '/staff/overview', icon: ChartNoAxesColumn, label: 'Admin panel', shortLabel: 'Admin' } : null;
   const meta = officeViewMeta[view] || officeViewMeta.home;
   return <AdmissionsWorkspace
@@ -43,17 +38,21 @@ export default function AdmissionsOffice({ user }) {
     icon={meta.icon}
     nav={<AdmissionsNavigation pages={pages} view={view} select={navigate} extraLink={adminLink} />}
   >{({ data, submit, busy, reload }) => <>
-    {view === 'home' && <AdmissionsDashboard overview={data} onNavigate={navigate} isOffice />}
-    {view === 'reports' && <AdmissionsDashboard overview={data} onNavigate={navigate} isOffice reportsOnly />}
+    {view === 'home' && <AdmissionsDashboard overview={data} onNavigate={navigate} />}
+    {view === 'reports' && <AdmissionsDashboard overview={data} onNavigate={navigate} reportsOnly />}
     {view === 'operations' && <Operations user={user} view="admissions" initialTool={selection.tool} embedded />}
     {view === 'settings' && <>
       <AdmissionsConfiguration seasons={data.seasons} submit={submit} busy={busy} />
       {data.assignmentOnly === false && <details className="panel stack">
         <summary>Switch ushers to daily task-based access (Cutover)</summary>
-        <p className="muted">Convert mapped usher accounts to student access and verify published assignments before enabling assignment-only access.</p>
-        <div className="admissions-actions">
-          <button className="button primary" disabled={busy} onClick={() => submit('/admissions/cutover', 'POST', { confirm: true })}>Enable assignment-only access</button>
-        </div>
+        <p className="muted">Usher accounts become normal student accounts. They then get tools only from published daily tasks. Publish today's tasks first.</p>
+        <form className="stack" onSubmit={event => {
+          event.preventDefault();
+          submit('/admissions/cutover', 'POST', { confirm: true });
+        }}>
+          <label className="admissions-checkbox"><input type="checkbox" required /> I published today's tasks and understand this cannot be undone here</label>
+          <div className="admissions-actions"><button className="button primary" disabled={busy}>Enable assignment-only access</button></div>
+        </form>
       </details>}
     </>}
     {view === 'members' && <>
@@ -69,8 +68,11 @@ export default function AdmissionsOffice({ user }) {
         </form>
       </details>
       {data.teams.length > 0 && !data.seasons.some(period => period.start <= data.day && period.end >= data.day) &&
-        <button className="button primary" type="button" disabled={busy} onClick={() =>
-          submit('/admissions/quick-setup', 'POST', {})}>Open team roster</button>}
+        <div className="panel stack">
+          <p>No season is open for today, so members can't be added or scheduled.</p>
+          <div className="admissions-actions"><button className="button primary" type="button" disabled={busy} onClick={() =>
+            submit('/admissions/quick-setup', 'POST', {})}>Start a season from today</button></div>
+        </div>}
       <details className="panel stack"><summary>Manage members</summary>
         <MembershipEditor data={data} members={data.memberships} oversight submit={submit} busy={busy} />
       </details>

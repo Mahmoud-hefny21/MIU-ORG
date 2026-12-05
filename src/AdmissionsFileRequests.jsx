@@ -1,11 +1,14 @@
+import { useState } from 'react';
 import { Section } from './components.jsx';
 
 const labels = {
   pending: 'Pending', searching: 'Searching', found: 'Found', delivered: 'Delivered',
   not_found: 'Not found', cancelled: 'Cancelled',
 };
+const actionLabels = { searching: 'Claim request', found: 'Mark found', delivered: 'Mark delivered', not_found: 'Not found', cancelled: 'Cancel request' };
 
 export default function FileRequests({ requests, submit }) {
+  const [working, setWorking] = useState('');
   if (!requests.length) return null;
   return <Section title="File requests">
     <div className="admissions-cards">
@@ -20,8 +23,11 @@ export default function FileRequests({ requests, submit }) {
           </div>
           <p className="muted">{[request.room, request.studentId, request.major, request.requirement].filter(Boolean).join(' · ')}</p>
           {actions.length > 0 && <div className="admissions-actions">{actions.map(status => <button className={'button ' + (status === 'searching' || status === 'delivered' || status === 'found' ? 'primary' : 'secondary')} key={status}
-            onClick={() => submit('/operations/files/' + request.id, 'PUT', { status })}>
-            {status === 'searching' ? 'Claim request' : labels[status]}
+            type="button" disabled={Boolean(working)} onClick={async () => {
+              setWorking(request.id);
+              try { await submit('/operations/files/' + request.id, 'PUT', { status }); } finally { setWorking(''); }
+            }}>
+            {actionLabels[status]}
           </button>)}</div>}
         </article>;
       })}

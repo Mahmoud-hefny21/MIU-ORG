@@ -38,7 +38,7 @@ For live access, sign in at http://localhost:5173 with the account assigned to y
 | Applicant | Sign in, select an eligible service, book an arrival slot, open the ticket, and check that the owned ticket follows an authorized room transfer. |
 | Ordinary MIU student | Sign in with the MIU account, keep existing eligible student services, and verify Admissions operations are denied without an active grant. |
 | Junior or Senior | Open Team, confirm published tasks and attendance, submit a correction, and verify only assigned tools are available. |
-| Leader or Assistant | In **Tasks & attendance**, choose a task next to each member. Choose **Unassigned** to remove a task. Verify **Save draft** and **Publish tasks**, and try dragging a member between groups in **Task board** on desktop. Mark own attendance, review a correction, export the workbook, and claim a file request. |
+| Leader or Assistant | In **Daily tasks**, tap a name in **Available** then tap a task card (or drag on desktop); use **×** to remove someone. Verify **Save draft** and **Publish**. In the **Attendance** tab, mark own attendance, review a correction and export the workbook; claim a file request. |
 | Outside and room usher | Look up one ticket with QR or manual label, check it in or register a walk-in, verify the correct room sees it, and mark it ready. |
 | Service staff | Join the service or authorized room, call from two sessions, hold and return an entry, and complete only an owned entry. |
 | Office | Create a team and roster, preview and apply the workbook, appoint leaders, configure a service and room number rule, post a leader-only notice and verify oversight reports. |
@@ -58,12 +58,12 @@ The review used the same fixture roles on Chrome before and after the update. Th
 
 | Step | Finding and change |
 | --- | --- |
-| 1. Leader assigns tasks | [Before](screenshots/dashboard-review/before/leader-mobile.png) · [After](screenshots/dashboard-review/after/leader-mobile.png) | Search and date inputs took up most of the initial view. The roster now appears sooner, with date and member filters expandable. |
-| 2. Usher opens the day's work | [Before](screenshots/dashboard-review/before/usher-home-mobile.png) · [After](screenshots/dashboard-review/after/usher-home-mobile.png) | Date controls and a duplicated navigation button came before the assignment. The assignment, attendance and authorized next action now share one card. |
-| 3. Outside usher checks in a visitor | [Before](screenshots/dashboard-review/before/outside-mobile.png) · [After](screenshots/dashboard-review/after/outside-mobile.png) | Lookup and check-in competed with each other. The ticket number comes first, followed by confirmation for the matching ticket. QR and walk-in entry remain available. |
-| 4. Room usher prepares a file | [Before](screenshots/dashboard-review/before/room-usher-mobile.png) · [After](screenshots/dashboard-review/after/room-usher-mobile.png) | The assigned room opens from the Usher home. Marking the file ready is the primary action, with preparation and file request available separately. |
-| 5. Service staff calls a ticket | [Before](screenshots/dashboard-review/before/service-staff-desktop.png) · [After](screenshots/dashboard-review/after/service-staff-desktop.png) | Queue actions competed with shift controls and export fields. Call or completion is primary, with the Excel form available on expansion. |
-| 6. Office reviews daily activity | [Before](screenshots/dashboard-review/before/office-desktop.png) · [After](screenshots/dashboard-review/after/office-desktop.png) | Rooms with no activity had the same prominence as active rooms. Active rooms appear first, and Assign tasks opens the selected date. |
-| 7. Admin opens queues or reports | [Before](screenshots/dashboard-review/before/admin-desktop.png) · [After](screenshots/dashboard-review/after/admin-desktop.png) | Common destinations were confined to the sidebar. Queues and reports are available beside the date filter, and account creation is expandable. |
+| 1. Leader assigns tasks | Search and date inputs took up most of the initial view. The roster now appears sooner, with date and member filters expandable. |
+| 2. Usher opens the day's work | Date controls and a duplicated navigation button came before the assignment. The assignment, attendance and authorized next action now share one card. |
+| 3. Outside usher checks in a visitor | Lookup and check-in competed with each other. The ticket number comes first, followed by confirmation for the matching ticket. QR and walk-in entry remain available. |
+| 4. Room usher prepares a file | The assigned room opens from the Usher home. Marking the file ready is the primary action, with preparation and file request available separately. |
+| 5. Service staff calls a ticket | Queue actions competed with shift controls and export fields. Call or completion is primary, with the Excel form available on expansion. |
+| 6. Office reviews daily activity | Rooms with no activity had the same prominence as active rooms. Active rooms appear first, and Assign tasks opens the selected date. |
+| 7. Admin opens queues or reports | Common destinations were confined to the sidebar. Queues and reports are available beside the date filter, and account creation is expandable. |
 
 The browser check covers mobile reflow, keyboard lookup, explicit check-in confirmation, room handoff, staff calls, assignment publication, date carryover and Excel download. The screenshots and fixture checks do not establish screen reader coverage or full accessibility compliance.

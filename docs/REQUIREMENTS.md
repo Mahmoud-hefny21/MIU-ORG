@@ -1,6 +1,6 @@
 # Admissions requirements traceability
 
-P0 is release-critical. P1 is core workflow support. P2 is supplemental. Gates and dependencies are detailed in implementation-plan.md.
+P0 is release-critical. P1 is core workflow support. P2 is supplemental. Gates and dependencies are detailed in IMPLEMENTATION_PLAN.md.
 
 | Master section | Existing coverage and status | Change / files / data | Dependency and priority | Acceptance evidence |
 | --- | --- | --- | --- | --- |

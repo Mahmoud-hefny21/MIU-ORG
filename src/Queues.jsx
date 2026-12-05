@@ -3,6 +3,9 @@ import { Clock3, Play, Settings, SlidersHorizontal, Square, Ticket, Users } from
 import { windowLabel } from './api.js';
 import { Section, serviceIcons } from './components.jsx';
 
+// peopleAhead counts tickets being served too (it is "ahead of you" for visitors); staff want only those waiting.
+export const waitingCount = queue => Math.max(0, (queue.peopleAhead || 0) - (queue.nowServing ? queue.nowServing.split(', ').length : 0));
+
 function QueueSettings({ queue, submit }) {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -95,7 +98,7 @@ export default function Queues({ queues, canConfigure, canCall, submit }) {
             </div>
 
             <dl className="queue-card-metrics" aria-label={`${queue.name} metrics`}>
-              <div><dt>In Queue</dt><dd>{queue.peopleAhead}</dd></div>
+              <div><dt>Waiting</dt><dd>{waitingCount(queue)}</dd></div>
               <div><dt>Est. Wait</dt><dd>{queue.estimatedMinutes}m</dd></div>
               <div><dt>Booked</dt><dd>{queue.booked}</dd></div>
               <div className="is-ok"><dt>Done</dt><dd>{queue.completed}</dd></div>

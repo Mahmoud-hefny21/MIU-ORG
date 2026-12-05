@@ -2,8 +2,8 @@ import { admissionsData, canManageTeam, canOverseeAdmissions, currentMemberships
 import { operationalCapabilities } from './admissions-scheduling.js';
 
 const legacyRooms = { inside_007: 'Room 007', inside_oob: 'Room OOB' };
-export const capabilityRooms = { room_007: 'Room 007', room_oob: 'Room OOB' };
-export const roomForCapability = capability => capabilityRooms[capability] ??
+const capabilityRooms = { room_007: 'Room 007', room_oob: 'Room OOB' };
+const roomForCapability = capability => capabilityRooms[capability] ??
   (typeof capability === 'string' && capability.startsWith('room:') ? capability.slice(5) : null);
 
 export function operationsAccess(state, user, clock) {

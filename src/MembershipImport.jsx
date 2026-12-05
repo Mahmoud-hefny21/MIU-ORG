@@ -22,8 +22,11 @@ async function readMembers(file) {
   const rows = [];
   for (let number = 2; number <= sheet.rowCount; number++) {
     const row = fields.map((field, index) => {
-      const value = sheet.getCell(number, index + 1).value;
+      let value = sheet.getCell(number, index + 1).value;
       if (value == null) return '';
+      // Excel turns typed emails into hyperlinks and styled text into rich text; read their plain text.
+      if (typeof value === 'object' && typeof value.text === 'string') value = value.text;
+      else if (typeof value === 'object' && Array.isArray(value.richText)) value = value.richText.map(part => part.text).join('');
       if (['Study year', 'Senior stars'].includes(field) && Number.isInteger(value)) return String(value);
       if (typeof value === 'string' && value.length <= 190) return value;
       throw new Error('Row ' + number + ' contains a formula or a non-text value. Format student IDs and phones as text.');
@@ -59,7 +62,7 @@ export default function MembershipImport({ data, reload }) {
         setPreview(null);
         setResult('');
         const rows = await readMembers(form.get('file'));
-        setPreview({ ...await api('/admissions/import/preview', 'POST', { teamId, seasonId, rows }), annual: Boolean(renewalYear) });
+        setPreview({ ...await api('/admissions/import/preview', 'POST', { teamId, seasonId, rows, renewalYear }), annual: Boolean(renewalYear) });
       });
     }}>
       <div className="admissions-card-head">

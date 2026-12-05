@@ -1,5 +1,10 @@
 @layer app {
   /* ── Admissions Docked Sidebar Shell (Matches Admin Layout) ──────── */
+  .admissions-senior-stars {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
   .admissions-shell {
     display: grid;
     gap: 20px;
@@ -120,12 +125,6 @@
     gap: 12px;
   }
 
-  .admissions-senior-stars {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-  }
-
   .admissions-heading h1 {
     margin: 0;
     font-size: clamp(1.5rem, 4vw, 2rem);
@@ -148,18 +147,6 @@
   .dashboard-priorities .admissions-toolbar-left > label {
     flex: 0 1 12rem;
     width: auto;
-  }
-
-  .dashboard-date-control {
-    min-width: 0;
-  }
-
-  .dashboard-date-control > summary {
-    min-height: 42px;
-  }
-
-  .dashboard-date-control[open] > label {
-    padding-block: 8px;
   }
 
   .admissions-navigation {
@@ -257,162 +244,146 @@
     margin-top: 2px;
   }
 
-  .leader-tasks-card {
-    padding: 20px 22px;
-    display: grid;
-    gap: 14px;
+  @media (max-width: 900px) {
+    .leader-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  .leader-tasks-head {
+
+  /* ── Guided Banners,
+  Forms {
+    display: grid;
+    gap: 5px;
+    font-size: .74rem;
+    font-weight: 760;
+    letter-spacing: .045em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .admissions-shell label:not(.admissions-checkbox) > input:not([type="checkbox"]):not([type="radio"]),
+  .admissions-shell label:not(.admissions-checkbox) > select,
+  .admissions-shell label:not(.admissions-checkbox) > textarea,
+  .admissions-workspace label:not(.admissions-checkbox) > input:not([type="checkbox"]):not([type="radio"]),
+  .admissions-workspace label:not(.admissions-checkbox) > select,
+  .admissions-workspace label:not(.admissions-checkbox) > textarea {
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: .9rem;
+    font-weight: 560;
+    color: var(--ink);
+  }
+
+  .admissions-shell fieldset,
+  .admissions-workspace fieldset {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--page);
+    display: grid;
+    gap: 10px;
+  }
+  .admissions-shell fieldset legend,
+  .admissions-workspace fieldset legend {
+    padding: 0 6px;
+    font-size: .74rem;
+    font-weight: 780;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--brand);
+  }
+
+  .admissions-weekday-grid {
     display: flex;
     flex-wrap: wrap;
+    gap: 8px;
+  }
+  .admissions-weekday-chip {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--card);
+    color: var(--ink) !important;
+    font-size: .82rem !important;
+    font-weight: 700 !important;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+    cursor: pointer;
+    transition: border-color var(--ease), background-color var(--ease), color var(--ease);
+  }
+  .admissions-weekday-chip:hover {
+    border-color: var(--accent);
+    background: var(--soft);
+  }
+  .admissions-weekday-chip:has(input:checked) {
+    background: var(--soft);
+    border-color: var(--accent);
+    color: var(--brand) !important;
+  }
+  .admissions-weekday-chip input {
+    width: 15px;
+    height: 15px;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--brand);
+  }
+
+  .admissions-exception-row {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--soft);
+  }
+
+  .admissions-shell details.panel,
+  .admissions-workspace details.panel {
+    padding: 14px 18px;
+    transition: border-color var(--ease), box-shadow var(--ease);
+  }
+  .admissions-shell details.panel:hover,
+  .admissions-workspace details.panel:hover {
+    border-color: var(--line-strong);
+  }
+  .admissions-shell details.panel > summary,
+  .admissions-workspace details.panel > summary {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px 14px;
+    gap: 10px;
+    font-size: .95rem;
+    font-weight: 780;
+    color: var(--ink);
+    cursor: pointer;
+    list-style: none;
+  }
+  .admissions-shell details.panel > summary::-webkit-details-marker,
+  .admissions-workspace details.panel > summary::-webkit-details-marker {
+    display: none;
+  }
+  .admissions-shell details.panel > summary::after,
+  .admissions-workspace details.panel > summary::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg);
+    transition: transform var(--ease), border-color var(--ease);
+    margin-inline-end: 4px;
+  }
+  .admissions-shell details.panel[open] > summary::after,
+  .admissions-workspace details.panel[open] > summary::after {
+    transform: rotate(-135deg);
+    border-color: var(--brand);
+  }
+  .admissions-shell details.panel[open] > summary,
+  .admissions-workspace details.panel[open] > summary {
     padding-bottom: 12px;
     border-bottom: 1px solid var(--line);
   }
-  .leader-tasks-head h2 {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 1.12rem;
-    font-weight: 840;
-    color: var(--ink);
-  }
-  .leader-tasks-head h2 svg { color: var(--brand); }
-  .leader-tasks-controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .leader-date-pill {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 7px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--line-strong);
-    background: var(--soft);
-    color: var(--brand);
-    font-size: .82rem;
-    font-weight: 760;
-    cursor: pointer;
-    transition: border-color var(--ease), background-color var(--ease);
-  }
-  .leader-date-pill:hover {
-    border-color: var(--accent);
-    background: var(--soft-hover);
-  }
-  .leader-date-pill input[type="date"] {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
-    min-height: 0;
-    padding: 0;
-  }
 
-  .leader-task-list {
-    display: grid;
-  }
-  .leader-task-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, .8fr) auto auto;
-    align-items: center;
-    gap: 12px 16px;
-    width: 100%;
-    padding: 13px 12px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    border-radius: 10px;
-    background: transparent;
-    color: var(--ink);
-    text-align: left;
-    transition: background-color var(--ease);
-  }
-  .leader-task-row:last-child { border-bottom: 0; }
-  .leader-task-row:hover { background: var(--soft); }
-  .leader-task-main {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .leader-task-main strong {
-    font-size: .93rem;
-    font-weight: 780;
-    color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .leader-task-icon {
-    flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
-    display: grid;
-    place-items: center;
-    border-radius: 9px;
-    background: var(--soft);
-    color: var(--brand);
-  }
-  .leader-task-meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: .84rem;
-    font-weight: 600;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .leader-status {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: .76rem;
-    font-weight: 760;
-    white-space: nowrap;
-  }
-  .leader-status.is-active {
-    background: var(--status-ok-bg);
-    color: var(--status-ok-text);
-    border: 1px solid var(--status-ok-border);
-  }
-  .leader-status.is-pending {
-    background: var(--finance-soft);
-    color: var(--finance-accent);
-    border: 1px solid color-mix(in srgb, var(--finance-accent) 22%, transparent);
-  }
-  .leader-task-arrow {
-    color: var(--muted);
-    transition: transform var(--ease), color var(--ease);
-  }
-  .leader-task-row:hover .leader-task-arrow {
-    color: var(--accent);
-    transform: translateX(3px);
-  }
-  .leader-tasks-empty {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 4px 4px;
-  }
-
-  @media (max-width: 900px) {
-    .leader-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .leader-task-row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 6px 12px;
-    }
-    .leader-task-arrow { display: none; }
-  }
-
-  /* ── Guided Banners & Quick Action Cards ─────────────────────────── */
   .admissions-member-grid {
     display: grid;
     gap: 10px;
@@ -453,9 +424,26 @@
 
   .admissions-fields {
     display: grid;
-    gap: 14px;
+    gap: 12px 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+    align-items: end;
+  }
+
+  .admissions-filter-bar {
+    display: grid;
+    gap: 12px 16px;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     align-items: end;
+    padding: 14px 18px;
+  }
+  .admissions-date-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .admissions-date-wrap input {
+    flex: 1;
+    min-width: 0;
   }
 
   .admissions-toolbar {
@@ -464,7 +452,7 @@
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px 18px;
-    padding: 16px 20px;
+    padding: 14px 18px;
   }
   .admissions-toolbar-left {
     display: flex;
@@ -481,6 +469,10 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 10px;
+  }
+  .admissions-shell .button,
+  .admissions-workspace .button {
+    border-radius: 999px;
   }
 
   /* ── Overview Dashboard Cards & KPI Tiles ────────────────────────── */
@@ -532,26 +524,38 @@
 
   .admissions-dashboard-counts {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .admissions-dashboard-counts > div {
-    padding: 8px;
+    padding: 10px 8px;
     background: var(--soft);
-    border-radius: 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
     text-align: center;
   }
 
   .admissions-dashboard-counts dt,
   .admissions-dashboard-details {
     color: var(--muted);
+    font-size: .74rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .admissions-dashboard-details {
+    text-transform: none;
+    letter-spacing: normal;
     font-size: .84rem;
+    font-weight: 500;
   }
 
   .admissions-dashboard-counts dd {
     margin: 2px 0 0;
     color: var(--ink);
-    font-size: 1.25rem;
-    font-weight: 800;
+    font-size: 1.32rem;
+    font-weight: 860;
+    font-variant-numeric: tabular-nums;
   }
 
   .admissions-dashboard-breakdown {
@@ -613,128 +617,157 @@
     text-decoration: underline;
   }
 
-  /* ── Task Builder & Drag/Drop Pills ──────────────────────────────── */
+  /* ── Task Builder & Unified MIU Pass-Style Board Card ────────────── */
+  .admissions-board-card {
+    padding: 0;
+    overflow: hidden;
+    display: grid;
+  }
+  .admissions-board-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 16px 20px;
+    background: var(--surface-burgundy);
+    color: #ffffff;
+  }
+  .admissions-board-eyebrow {
+    display: block;
+    font-size: .68rem;
+    font-weight: 780;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / .76);
+  }
+  .admissions-board-count {
+    display: block;
+    margin-top: 2px;
+    font-size: 1.28rem;
+    font-weight: 880;
+    line-height: 1.15;
+    color: #ffffff;
+    font-variant-numeric: tabular-nums;
+  }
+  .admissions-board-head small {
+    display: block;
+    margin-top: 2px;
+    font-size: .78rem;
+    color: #ffb3a1;
+    font-weight: 640;
+  }
+  .admissions-board-status {
+    background: rgb(255 255 255 / .16);
+    border-color: rgb(255 255 255 / .28);
+    color: #ffffff;
+  }
+  .admissions-board-body {
+    display: grid;
+    gap: 12px;
+    padding: 16px 20px;
+  }
+  .admissions-empty-inline {
+    margin: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--soft);
+    font-size: .86rem;
+    line-height: 1.45;
+  }
+  .admissions-empty-inline strong {
+    color: var(--brand);
+  }
+  .admissions-board-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--page);
+  }
+  .admissions-board-footer.is-sticky {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+    background: var(--top-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .admissions-board-note {
+    font-size: .82rem;
+  }
+  .admissions-board-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .admissions-copy-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 14px;
+  }
+  .admissions-copy-inline > label {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
   .admissions-assignment-panel {
     display: grid;
-    gap: 12px;
+    gap: 14px;
+    padding: 18px 20px;
   }
-
-  .admissions-assignment-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px 16px;
-  }
-
-  .admissions-assignment-controls .dashboard-date-control {
-    display: inline-flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
+  .admissions-board-hint {
+    font-size: .84rem;
+    padding: 8px 12px;
+    border-radius: 10px;
     background: var(--soft);
+    border: 1px solid var(--line);
   }
-  .admissions-assignment-controls .dashboard-date-control summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: .88rem;
+  .admissions-board-hint.is-picking {
+    background: var(--soft);
+    border-color: var(--accent);
+    color: var(--brand);
     font-weight: 700;
-    color: var(--ink);
-    cursor: pointer;
-    user-select: none;
-  }
-  .admissions-assignment-controls .dashboard-date-control[open] {
-    width: 100%;
-    background: var(--panel);
-    padding: 14px 16px;
   }
 
-  .admissions-bulk-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 10px;
-    padding-block: 10px;
-  }
-
-  .admissions-assignment-toolbar,
-  .admissions-save-tasks {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: end;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .admissions-assignment-toolbar > label:first-child {
-    flex: 1 1 12rem;
-    max-width: 24rem;
-  }
-
-  .admissions-checkbox,
-  .admissions-assignment-toolbar .admissions-checkbox {
+  .admissions-checkbox {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    min-height: 40px;
-    font-weight: 600;
+    min-height: 36px;
+    font-size: .86rem;
+    font-weight: 620;
+    color: var(--ink);
     cursor: pointer;
   }
 
   .admissions-checkbox input {
-    width: 18px;
+    width: 17px;
     min-height: 0;
-    height: 18px;
+    height: 17px;
     flex: 0 0 auto;
     margin: 0;
     accent-color: var(--brand);
   }
 
-  .admissions-assignment-list {
-    display: grid;
-    gap: 8px;
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .admissions-assignment-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(10rem, 15rem);
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: var(--panel);
-    transition: border-color var(--ease), background-color var(--ease);
-  }
-  .admissions-assignment-row:nth-child(even) {
-    background: var(--soft);
-  }
-  .admissions-assignment-row:hover {
-    border-color: var(--line-strong);
-  }
-
-  .admissions-assignment-row strong,
-  .admissions-assignment-row small {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-
-  .admissions-assignment-row select {
-    min-width: 0;
-    min-height: 40px;
-    margin: 0;
-  }
-
   .admissions-save-tasks {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 12px 18px;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 12px 16px;
     border: 1px solid var(--line-strong);
+    background: var(--top-glass);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     box-shadow: var(--shadow-hover);
   }
 
@@ -748,38 +781,95 @@
     margin-inline-start: auto;
   }
 
+  .admissions-copy-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 14px 18px;
+  }
+  .admissions-copy-bar > label {
+    flex: 0 1 220px;
+    min-width: 180px;
+  }
+
   .admissions-task-card {
     position: relative;
     overflow: hidden;
     display: grid;
     align-content: start;
-    gap: 12px;
-    padding: 18px;
-    border-style: dashed;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    border-radius: 16px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease), transform var(--ease);
+  }
+  .admissions-task-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 100%);
+  }
+  .admissions-task-card.is-available {
+    background: var(--soft);
     border-color: var(--line-strong);
-    transition: border-color var(--ease), box-shadow var(--ease), background-color var(--ease);
+  }
+  .admissions-task-card.is-available::before {
+    background: var(--line-strong);
   }
   .admissions-task-card:hover {
-    border-style: solid;
-    border-color: var(--accent);
+    border-color: var(--line-strong);
     box-shadow: var(--shadow-hover);
+  }
+  .admissions-task-card input[type="search"] {
+    min-height: 38px;
+    padding: 6px 12px;
+    font-size: .86rem;
+    background: var(--card);
   }
   .admissions-task-member {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: var(--soft);
+    gap: 8px;
+    padding: 7px 11px;
+    border-radius: 11px;
+    background: var(--page);
     border: 1px solid var(--line);
     cursor: grab;
-    font-size: .88rem;
-    font-weight: 660;
+    font-size: .85rem;
+    font-weight: 680;
     color: var(--ink);
+    transition: border-color var(--ease), background-color var(--ease), box-shadow var(--ease);
+  }
+  .admissions-task-card.is-available .admissions-task-member {
+    background: var(--card);
+  }
+  .admissions-task-member:hover {
+    border-color: var(--line-strong);
+    background: var(--soft);
+  }
+  .admissions-task-member .text-button {
+    width: 26px;
+    height: 26px;
+    min-height: 0;
+    padding: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    flex: 0 0 auto;
+  }
+  .admissions-task-member .text-button:hover {
+    background: var(--status-danger-bg);
+    color: var(--brand);
   }
   .admissions-task-member .button {
-    min-height: 32px;
+    min-height: 30px;
     padding: 4px 12px;
     font-size: .78rem;
     border-radius: 999px;
@@ -798,11 +888,47 @@
     width: 4px;
     background: linear-gradient(180deg, var(--brand) 0%, var(--accent) 100%);
   }
-
-  .admissions-published-list {
+  .admissions-tabs {
+    width: 100%;
+    max-width: 600px;
     display: grid;
-    gap: 8px;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 0;
+  }
+  .admissions-tabs button {
+    padding: 8px 10px;
+    font-size: .84rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .admissions-chip-name {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .admissions-task-member.is-picked {
+    background: var(--card);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  .admissions-task-card.is-target {
+    cursor: pointer;
+    border-style: dashed;
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--card), var(--soft) 45%);
+  }
+  .admissions-plain-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
   .admissions-published-item {
     display: flex;
@@ -919,27 +1045,39 @@
 
     main:has(.admissions-team-navigation) > .customer-nav { display: none; }
 
-    .admissions-bulk-actions {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
     body:has(.customer-nav) .admissions-save-tasks.is-sticky {
       bottom: calc(76px + env(safe-area-inset-bottom));
-    }
-
-    .admissions-assignment-toolbar {
-      gap: 4px 12px;
-    }
-
-    .admissions-assignment-row {
-      gap: 8px;
-      font-size: .9rem;
     }
 
     .admissions-navigation .button {
       min-height: 40px;
       padding: 6px 8px;
       font-size: .8rem;
+    }
+    .admissions-tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-radius: 16px;
+    }
+    .admissions-tabs button {
+      border-radius: 12px;
+      font-size: .8rem;
+      padding: 8px 6px;
+    }
+    .admissions-board-head,
+    .admissions-board-body,
+    .admissions-board-footer {
+      padding-inline: 14px;
+    }
+    .admissions-board-actions {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .admissions-board-actions .button {
+      width: 100%;
+    }
+    .admissions-copy-bar > label {
+      flex: 1 1 100%;
     }
     .admissions-toolbar label {
       min-width: 0;

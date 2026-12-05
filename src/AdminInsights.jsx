@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarDays, Clock3, PauseCircle, PlayCircle, Search, Settings } from 'lucide-react';
-import { DashboardHeading, ErrorNote, LoadingScreen, Section, useData } from './components.jsx';
-import { api } from './api.js';
+import { DashboardHeading, ErrorNote, LoadingScreen, useData } from './components.jsx';
+import { api, date } from './api.js';
 
 const controlDescriptions = {
   onlineBookings: 'Allow students and applicants to book a visit day online. Existing reservations remain unaffected.',
@@ -49,64 +49,6 @@ export function AdminControls() {
       })}
     </div>}
   </section>;
-}
-
-export function AdminInsights({ data }) {
-  const [metric, setMetric] = useState('bookings');
-  const maximum = Math.max(1, ...data.activity.map(item => item[metric]));
-  return <>
-    <div className="dashboard-details">
-      <Section title="Live room operations">
-        <div className="panel dashboard-room-list">
-          {data.rooms.map(room => <a className="dashboard-room-row" key={room.room}
-            href={'/staff/bookings?day=' + data.days[0].day + '&room=' + encodeURIComponent(room.room)}>
-            <strong>{room.room}</strong><span>{room.waiting} waiting · {room.serving} serving · {room.completed} completed</span>
-          </a>)}
-        </div>
-      </Section>
-      <Section title="Booking activity">
-        <div className="panel stack">
-          <label>Measure<select value={metric} onChange={event => setMetric(event.target.value)}>
-            <option value="bookings">Online bookings</option><option value="visitors">Checked-in visits</option>
-          </select></label>
-          <ul className="admin-activity-chart" aria-label="Activity for the last seven calendar days">
-            {data.activity.map(item => <li key={item.day} title={item.day}>
-              <strong>{item[metric]}</strong>
-              <span className="admin-activity-track" aria-hidden="true">
-                <span style={{ height: (item[metric] / maximum) * 100 + '%' }} />
-              </span>
-              <time dateTime={item.day}>{item.day.slice(5)}</time>
-            </li>)}
-          </ul>
-        </div>
-      </Section>
-    </div>
-    <div className="dashboard-details admin-action-columns">
-      <Section title="Attention required">
-        <div className="panel stack">
-          {data.alerts.length ? data.alerts.map(alert => <a key={alert.id} href={alert.href}><strong>{alert.heading}</strong> · {alert.detail}</a>)
-            : <p>No issues detected by the current checks.</p>}
-        </div>
-      </Section>
-      <Section title="System health">
-        <div className="panel stack">
-          <p>Database snapshot read · {data.health.readMs} ms</p>
-          <p>Checked <time dateTime={new Date(data.health.checkedAt).toISOString()}>{new Date(data.health.checkedAt).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo' })}</time> Cairo time</p>
-          <p className="muted">Backup status and push delivery metrics unavailable.</p>
-        </div>
-      </Section>
-      <Section title="Quick actions">
-        <div className="admin-shortcuts">
-          <a className="panel" href="/staff/accounts">Manage accounts</a>
-          <a className="panel" href="/staff/bookings">Find a booking</a>
-          <a className="panel" href="/staff/queues">Open queues</a>
-          <a className="panel" href="/admissions">Admissions workspace</a>
-          <a className="panel" href="/staff/reports">Export reports</a>
-          <a className="panel" href="/staff/controls">System controls</a>
-        </div>
-      </Section>
-    </div>
-  </>;
 }
 
 function VisitTimeline({ id }) {
@@ -174,7 +116,7 @@ export function AdminBookings() {
               <span className={ticket.status === 'completed' || ticket.status === 'called' ? 'pill live-pill' : 'pill'}>{ticket.status.replace('_', ' ')}</span>
             </div>
           </div>
-          <p className="muted">{[ticket.day, ticket.service, ticket.room].filter(Boolean).join(' · ')}</p>
+          <p className="muted">{[ticket.day && date(ticket.day), ticket.service, ticket.room].filter(Boolean).join(' · ')}</p>
           <div className="admissions-actions">
             <button className="button secondary" type="button" aria-expanded={opened === ticket.id}
               onClick={() => setOpened(opened === ticket.id ? null : ticket.id)}>

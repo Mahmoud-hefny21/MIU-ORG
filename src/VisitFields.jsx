@@ -1,4 +1,4 @@
-export const visitFields = {
+const visitFields = {
   studentId: ['MIU ID', 30], firstName: ['First name', 80], secondName: ['Second name', 80],
   major: ['Major', 100], faculty: ['Faculty', 100], purpose: ['Visit purpose', 160],
 };

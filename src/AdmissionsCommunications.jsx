@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { ErrorNote, LoadingScreen, Section, useData } from './components.jsx';
+import { date } from './api.js';
 
-function EventForm({ event, scope, members, submit, busy }) {
+function EventForm({ event, scope, members, submit, busy, onCreated }) {
   const [participants, setParticipants] = useState(event?.participants ?? []);
   const chosen = new Map(participants.map(item => [item.memberId, item.task]));
   function update(memberId, task) {
     setParticipants(previous => [...previous.filter(item => item.memberId !== memberId), ...(task === null ? [] : [{ memberId, task }])]);
   }
-  return <form className="panel stack" onSubmit={click => {
+  return <form className="panel stack" onSubmit={async click => {
     click.preventDefault();
     const fields = Object.fromEntries(new FormData(click.currentTarget));
-    submit('/admissions/events', { ...scope, ...fields, id: event?.id, revision: event?.revision ?? 0,
+    const saved = await submit('/admissions/events', { ...scope, ...fields, id: event?.id, revision: event?.revision ?? 0,
       published: fields.published === 'on', participants });
+    if (saved?.id && !event) onCreated(saved.id);
   }}>
     <label>Event name<input name="name" maxLength={100} defaultValue={event?.name} required /></label>
     <label>Location<input name="location" maxLength={140} defaultValue={event?.location} required /></label>
@@ -85,7 +87,7 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
             {!notice.read && <span className="pill">New</span>}
           </div>
           <p>{notice.message}</p>
-          <small className="muted">{notice.day}</small>
+          <small className="muted">{date(notice.day)}</small>
         </article>)}
       </div>
     </Section>}
@@ -106,7 +108,7 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
         {communication.events.map(event => <article className="panel admissions-card" key={event.id}>
           <div className="admissions-card-head">
             <h3>{event.name}</h3>
-            <span className="pill">{event.start} → {event.end}</span>
+            <span className="pill">{event.start === event.end ? date(event.start) : date(event.start) + ' → ' + date(event.end)}</span>
           </div>
           <p className="muted">{event.location}</p>
           {!scope && event.participants.some(participant => participant.task) && <p>{event.participants.map(item => item.task).filter(Boolean).join(', ')}</p>}
@@ -124,7 +126,7 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
           </div>
         </div>
         <EventForm key={(chosen?.id || scope.teamId + scope.seasonId) + ':' + chosen?.revision}
-          event={chosen} scope={scope} members={members} submit={save} busy={busy} />
+          event={chosen} scope={scope} members={members} submit={save} busy={busy} onCreated={setEventId} />
         {chosen?.published && <EventAttendance event={chosen} members={members} submit={save} busy={busy} />}
       </div>}
     </Section>
@@ -152,7 +154,7 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
           {communication.announcements.map(item => <article className="panel admissions-card" key={item.id}>
             <div className="admissions-card-head">
               <h3>{item.title}</h3>
-              <span className="pill">{item.day}</span>
+              <span className="pill">{date(item.day)}</span>
             </div>
             <p>{item.message}</p>
           </article>)}

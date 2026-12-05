@@ -1,199 +1,170 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { ErrorNote, Section, useData } from './components.jsx';
+import { date } from './api.js';
 import './admissions.css';
 
 export const capabilityNames = { outside: 'Outside', room_007: 'Room 007', room_oob: 'Room OOB' };
 
+// Daily distribution as task cards: tap a name then a task (mobile), or drag (desktop).
 export default function TaskBuilder({ scope, day, members, tasks, schedule, expected, submit, busy, setup, canPublish }) {
   const [edit, setEdit] = useState(null);
   const [saved, setSaved] = useState(null);
   const [search, setSearch] = useState('');
-  const [unassignedOnly, setUnassignedOnly] = useState(false);
-  const [bulkTask, setBulkTask] = useState('');
-  const [selectMembers, setSelectMembers] = useState(false);
-  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [picked, setPicked] = useState('');
   const [previousDay, setPreviousDay] = useState('');
-  const [copyError, setCopyError] = useState('');
-  const [saveError, setSaveError] = useState('');
+  const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const past = useData(previousDay ? '/admissions/scheduling?day=' + previousDay : null);
   const latest = (saved?.revision ?? 0) > (schedule?.revision ?? 0) ? saved : schedule;
   const revision = latest?.revision ?? 0;
   const stale = edit !== null && edit.revision !== revision;
+  const locked = busy || stale;
   const memberNames = new Map(members.map(member => [member.id, member.name]));
   const taskIds = new Set(tasks.map(task => task.id));
   const draft = edit?.assignments ?? latest?.draft ?? [];
   const assignments = draft.filter(item => memberNames.has(item.memberId) && taskIds.has(item.taskId));
   const assigned = new Map(assignments.map(item => [item.memberId, item.taskId]));
   const expectedIds = new Set(expected);
-  const unassigned = members.filter(member => !assigned.has(member.id));
-  const expectedUnassigned = unassigned.filter(member => expectedIds.has(member.id)).length;
-  const visible = members
-    .filter(member => (!unassignedOnly || !assigned.has(member.id)) && member.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const query = search.trim().toLowerCase();
+  const available = members
+    .filter(member => !assigned.has(member.id) && member.name.toLowerCase().includes(query))
     .sort((first, second) => Number(expectedIds.has(second.id)) - Number(expectedIds.has(first.id)) || first.name.localeCompare(second.name));
-  const bulkMembers = visible.filter(member => !assigned.has(member.id));
-  const bulkTargets = selectMembers ? bulkMembers.filter(member => selectedIds.has(member.id)) : bulkMembers;
+  const expectedUnassigned = members.filter(member => expectedIds.has(member.id) && !assigned.has(member.id)).length;
   const published = new Map((latest?.published ?? []).map(item => [item.memberId, item.taskId]));
-  const matchesPublished = latest?.published && published.size === assigned.size &&
+  const isPublished = latest?.published && published.size === assigned.size &&
     assignments.every(item => published.get(item.memberId) === item.taskId);
-  const scheduleStatus = edit ? 'Unsaved changes' : matchesPublished ? 'Published' :
-    latest?.published ? 'Draft differs from published tasks' : latest ? 'Draft only' : 'Not published';
+  const state = edit ? 'Unsaved changes' : isPublished ? 'Published' : latest?.published ? 'Changed since publishing' : latest ? 'Draft' : 'Not published';
 
-  function updateDraft(next) {
+  function change(next, message = '') {
     setEdit({ revision: edit?.revision ?? revision, assignments: next });
-    setSaveError('');
-    setStatus('');
+    setError('');
+    setStatus(message);
   }
 
   function assign(memberId, taskId) {
-    if (busy || stale || !memberNames.has(memberId) || (taskId && !taskIds.has(taskId)) || (assigned.get(memberId) ?? '') === taskId) return;
+    setPicked('');
+    if (locked || !memberNames.has(memberId) || (taskId && !taskIds.has(taskId)) || (assigned.get(memberId) ?? '') === taskId) return;
     const next = assignments.filter(item => item.memberId !== memberId);
     if (taskId) next.push({ memberId, taskId });
-    updateDraft(next);
+    change(next);
   }
 
-  function dropTarget(taskId) {
+  function dropZone(taskId) {
     return {
-      onDragOver: event => {
-        if (!busy && !stale) event.preventDefault();
-      },
-      onDrop: event => {
-        event.preventDefault();
-        assign(event.dataTransfer.getData('text/plain'), taskId);
-      },
+      onDragOver: event => { if (!locked) event.preventDefault(); },
+      onDrop: event => { event.preventDefault(); assign(event.dataTransfer.getData('text/plain'), taskId); },
+      onClick: () => { if (picked) assign(picked, taskId); },
     };
   }
 
-  function copy() {
+  function chip(member, taskId) {
+    const isPicked = picked === member.id;
+    return <div key={member.id} className={'admissions-task-member' + (isPicked ? ' is-picked' : '')} draggable={!locked}
+      onDragStart={event => event.dataTransfer.setData('text/plain', member.id)}>
+      <button type="button" className="admissions-chip-name" disabled={locked} aria-pressed={isPicked}
+        onClick={event => { event.stopPropagation(); setPicked(isPicked ? '' : member.id); }}>
+        {member.name}{!taskId && expectedIds.has(member.id) && <small className="muted"> · Expected</small>}
+      </button>
+      {taskId && <button type="button" className="text-button" disabled={locked} aria-label={'Remove ' + member.name}
+        onClick={event => { event.stopPropagation(); assign(member.id, ''); }}><X size={14} aria-hidden="true" /></button>}
+    </div>;
+  }
+
+  function copyPrevious() {
     const source = past.data?.schedules.find(item => item.teamId === scope.teamId && item.seasonId === scope.seasonId);
-    if (!source?.published) { setCopyError('No published distribution was found for that date.'); return; }
-    updateDraft(source.published.filter(item => memberNames.has(item.memberId) && taskIds.has(item.taskId)));
-    setCopyError('');
+    if (!source?.published) { setError('Nothing was published on that date.'); return; }
+    change(source.published.filter(item => memberNames.has(item.memberId) && taskIds.has(item.taskId)), 'Copied. Review, then publish.');
   }
 
   async function copyWhatsApp() {
+    const lines = tasks.map(task => [task.name, assignments.filter(item => item.taskId === task.id).map(item => memberNames.get(item.memberId))])
+      .filter(([, names]) => names.length).map(([name, names]) => name + ': ' + names.join(', '));
     try {
-      const distribution = tasks.map(task => [task, assignments.filter(item => item.taskId === task.id)
-        .map(item => memberNames.get(item.memberId)).join(', ')]);
-      await navigator.clipboard.writeText([day, ...distribution.filter(([, names]) => names)
-        .map(([task, names]) => task.name + ': ' + names)].join('\n'));
-      setCopyError('');
-    } catch { setCopyError('Could not copy the distribution.'); }
+      await navigator.clipboard.writeText([date(day), ...lines].join('\n'));
+      setStatus('Copied for WhatsApp.');
+    } catch { setError('Could not copy the distribution.'); }
   }
 
   async function save(publish) {
     setStatus('');
-    setSaveError('');
+    setError('');
     const result = await submit('/admissions/schedules', 'POST', { ...scope, day, assignments, publish, revision },
-      { onError: error => setSaveError(error.message) });
+      { onError: failure => setError(failure.message) });
     if (!result) return;
     setSaved(result);
     setEdit(null);
-    setStatus(publish ? 'Tasks published.' : 'Draft saved.');
+    setStatus(publish ? 'Published. Attendance and tools are updated.' : 'Draft saved.');
   }
 
-  return <Section title="Daily tasks">
+  return <div className="stack">
     {stale && <div className="panel stack">
-      <ErrorNote message="Another person changed this schedule. Load the latest version before editing." />
-      <button className="button secondary" type="button" onClick={() => {
-        setEdit(null);
-        setSaveError('');
-        setStatus('Latest schedule loaded.');
-      }}>Load latest</button>
+      <ErrorNote message="Someone else changed this schedule. Load the latest version before editing." />
+      <div className="admissions-actions">
+        <button className="button secondary" type="button" onClick={() => { setEdit(null); setError(''); setStatus('Latest schedule loaded.'); }}>Load latest</button>
+      </div>
     </div>}
-    <div className="panel admissions-assignment-panel">
-      <div className="admissions-assignment-controls">
+
+    <section className="panel admissions-board-card" aria-label="Daily tasks">
+      <div className="admissions-board-head">
+        <div>
+          <span className="admissions-board-eyebrow">Daily distribution</span>
+          <strong className="admissions-board-count" aria-live="polite">
+            {assigned.size} of {members.length} assigned
+          </strong>
+          {expectedUnassigned > 0 && <small>{expectedUnassigned} expected not assigned</small>}
+        </div>
+        <span className="pill admissions-board-status">{state}</span>
+      </div>
+
+      <div className="admissions-board-body">
         {setup}
-        <details className="dashboard-date-control">
-          <summary>{search || unassignedOnly ? 'Filters active' : 'Filter members'}</summary>
-          <div className="admissions-assignment-toolbar">
-            <label>Search members<input type="search" placeholder="Member name" value={search} onChange={event => setSearch(event.target.value)} /></label>
-            <label className="admissions-checkbox"><input type="checkbox" checked={unassignedOnly}
-              onChange={event => setUnassignedOnly(event.target.checked)} /> Unassigned only</label>
+        {tasks.length === 0 ? (
+          <p className="muted admissions-empty-inline">No task types yet. Add them in the <strong>Task types</strong> tab to start assigning.</p>
+        ) : <>
+          <p className={picked ? 'admissions-board-hint is-picking' : 'muted admissions-board-hint'}>
+            {picked ? 'Now tap a task card to place ' + memberNames.get(picked) + '.' : 'Tap a name, then tap a task. On desktop you can also drag.'}
+          </p>
+          <div className="admissions-cards">
+            <article className={'panel admissions-task-card is-available' + (picked ? ' is-target' : '')} aria-label="Available" {...dropZone('')}>
+              <div className="admissions-card-head"><h3>Available</h3><span className="pill">{available.length}</span></div>
+              <input type="search" aria-label="Search members" placeholder="Search name" value={search}
+                onClick={event => event.stopPropagation()} onChange={event => setSearch(event.target.value)} />
+              {available.map(member => chip(member, ''))}
+              {available.length === 0 && <p className="muted">{members.length ? (query ? 'No match.' : 'Everyone is assigned.') : 'No team members yet.'}</p>}
+            </article>
+            {tasks.map(task => {
+              const group = assignments.filter(item => item.taskId === task.id).map(item => ({ id: item.memberId, name: memberNames.get(item.memberId) }));
+              return <article key={task.id} className={'panel admissions-task-card' + (picked ? ' is-target' : '')} aria-label={task.name} {...dropZone(task.id)}>
+                <div className="admissions-card-head"><h3>{task.name}</h3><span className="pill">{group.length}</span></div>
+                {group.map(member => chip(member, task.id))}
+                {group.length === 0 && <p className="muted">Nobody yet</p>}
+              </article>;
+            })}
           </div>
-          {bulkMembers.length > 0 && tasks.length > 0 && <div className="admissions-bulk-actions">
-            <label>Task for unassigned members<select value={bulkTask} onChange={event => setBulkTask(event.target.value)}>
-              <option value="">Choose a task</option>
-              {tasks.map(task => <option key={task.id} value={task.id}>{task.name}</option>)}
-            </select></label>
-            <button className="button secondary" type="button" disabled={busy || stale || !bulkTargets.length || !taskIds.has(bulkTask)} onClick={() => {
-              updateDraft([...assignments, ...bulkTargets.map(member => ({ memberId: member.id, taskId: bulkTask }))]);
-              setBulkTask('');
-              setSelectedIds(new Set());
-            }}>Assign {bulkTargets.length} {selectMembers ? 'selected' : 'shown'}</button>
-            <label className="admissions-checkbox"><input type="checkbox" checked={selectMembers} onChange={event => {
-              setSelectMembers(event.target.checked);
-              setSelectedIds(new Set());
-            }} /> Select specific members</label>
-          </div>}
-        </details>
+        </>}
       </div>
-      <div className="admissions-card-head">
-        <p className="muted" aria-live="polite">{assigned.size} assigned of {members.length}
-          {expectedUnassigned > 0 && ` · ${expectedUnassigned} expected but unassigned`}</p>
-        <span className="pill">{scheduleStatus}</span>
+
+      <div className={'admissions-board-footer' + (edit || status || error ? ' is-sticky' : '')}>
+        {error ? <ErrorNote message={error} /> :
+          (status || !canPublish) && <span className="muted admissions-board-note" role="status">{status || 'You can publish on the work date.'}</span>}
+        <div className="admissions-board-actions">
+          <button className="button secondary" type="button" disabled={locked} onClick={() => save(false)}>Save draft</button>
+          <button className="button primary" type="button" disabled={locked || !canPublish} onClick={() => save(true)}>Publish</button>
+        </div>
       </div>
-      {draft.length > assignments.length && <p className="muted">Saving will remove assignments for unavailable members or tasks.</p>}
-      {tasks.length === 0 && <p className="muted">Add a task in Task definitions below to start assigning members.</p>}
-      {visible.length === 0 && <p className="muted">{members.length ? 'No members match this filter.' : 'Add team members to start assigning tasks.'}</p>}
-      {visible.length > 0 && <ul className="admissions-assignment-list">
-        {visible.map(member => <li key={member.id} className="admissions-assignment-row">
-          <div>
-            <strong>{member.name}</strong>
-            {expectedIds.has(member.id) && <small className="muted">Expected</small>}
-            {selectMembers && !assigned.has(member.id) && <label className="admissions-checkbox">
-              <input type="checkbox" aria-label={'Select ' + member.name} checked={selectedIds.has(member.id)} disabled={busy || stale}
-                onChange={event => {
-                  const checked = event.target.checked;
-                  setSelectedIds(current => {
-                    const next = new Set(current);
-                    if (checked) next.add(member.id);
-                    else next.delete(member.id);
-                    return next;
-                  });
-                }} /> Select
-            </label>}
-          </div>
-          <select aria-label={'Task for ' + member.name} value={assigned.get(member.id) ?? ''}
-            disabled={busy || stale || tasks.length === 0} onChange={event => assign(member.id, event.target.value)}>
-            <option value="">Unassigned</option>
-            {tasks.map(task => <option key={task.id} value={task.id}>{task.name}</option>)}
-          </select>
-        </li>)}
-      </ul>}
-    </div>
-    <div className={'panel admissions-save-tasks' + (edit || status || saveError ? ' is-sticky' : '')}>
-      {saveError ? <ErrorNote message={saveError} /> :
-        <span className="muted" role="status">{status || (!canPublish ? 'Publish on the work date' : edit ? 'Unsaved changes' : '')}</span>}
-      <div className="admissions-actions">
-        <button className="button secondary" type="button" disabled={busy || stale} onClick={() => save(false)}>Save draft</button>
-        <button className="button primary" type="button" disabled={busy || stale || !canPublish} onClick={() => save(true)}>Publish tasks</button>
-      </div>
-    </div>
-    {tasks.length > 0 && <details className="panel stack">
-      <summary>Task board</summary>
-      <p className="muted">On desktop, drag members between tasks.</p>
-      <div className="admissions-cards">
-        {[{ id: '', name: 'Unassigned' }, ...tasks].map(task => {
-          const group = task.id
-            ? assignments.filter(item => item.taskId === task.id).map(item => ({ id: item.memberId, name: memberNames.get(item.memberId) }))
-            : unassigned;
-          return <article key={task.id} className="panel admissions-task-card" aria-label={task.name} {...dropTarget(task.id)}>
-            <div className="admissions-card-head"><h3>{task.name}</h3><span className="pill">{group.length}</span></div>
-            {group.map(member => <div key={member.id} className="admissions-task-member" draggable={!busy && !stale}
-              onDragStart={event => event.dataTransfer.setData('text/plain', member.id)}>{member.name}</div>)}
-          </article>;
-        })}
-      </div>
-    </details>}
+    </section>
+
     <details className="panel stack">
-      <summary>Copy assignments</summary>
-      <label>Copy from date<input type="date" value={previousDay} onChange={event => { setCopyError(''); setPreviousDay(event.target.value); }} /></label>
-      <div className="admissions-actions">
-        <button className="button secondary" type="button" disabled={!previousDay || !past.data || busy || stale} onClick={copy}>Copy previous tasks</button>
-        <button className="button secondary" type="button" disabled={!assignments.length} onClick={copyWhatsApp}>Copy for WhatsApp</button>
+      <summary>Copy or share schedule</summary>
+      <div className="admissions-copy-inline">
+        <label>Copy distribution from<input type="date" value={previousDay} onChange={event => { setError(''); setPreviousDay(event.target.value); }} /></label>
+        <div className="admissions-actions">
+          <button className="button secondary" type="button" disabled={!previousDay || !past.data || locked} onClick={copyPrevious}>Copy</button>
+          <button className="button secondary" type="button" disabled={!assignments.length} onClick={copyWhatsApp}>Copy for WhatsApp</button>
+        </div>
       </div>
-      <ErrorNote message={copyError || past.error} />
+      {past.error && <ErrorNote message={past.error} />}
     </details>
-  </Section>;
+  </div>;
 }

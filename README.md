@@ -70,7 +70,7 @@ Use this option if Vercel's dynamic outbound addresses cannot reach Azure SQL. F
     npm test
     npm run build
 
-The [implementation plan](docs/implementation-plan.md) records MIU integration dependencies. The selected database persists the queue, provisioned accounts and sessions. MIU’s physical numbering and Next integration, applicant directory and advising invitation source require university connection details.
+The [implementation plan](docs/IMPLEMENTATION_PLAN.md) records MIU integration dependencies. The selected database persists the queue, provisioned accounts and sessions. MIU’s physical numbering and Next integration, applicant directory and advising invitation source require university connection details.
 
 The Admissions workspace reuses the existing accounts and queue allocator. See the [Admissions rollout guide](docs/DEPLOYMENT_GUIDE.md) and [verification report](docs/TESTING_REPORT.md) for team setup, room numbering, assignment-based cutover and role walkthroughs.
 

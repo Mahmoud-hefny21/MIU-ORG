@@ -4,7 +4,7 @@ import { requireCondition } from './queue.js';
 import { serviceCatalog, serviceRooms } from './service-catalog.js';
 
 const defaultWeekdays = [0, 1, 2, 3, 4];
-export const taskCapabilities = ['outside', 'room_007', 'room_oob'];
+const taskCapabilities = ['outside', 'room_007', 'room_oob'];
 
 function configuredCapabilities(state) {
   return [...new Set([...taskCapabilities, ...Object.entries(serviceCatalog(state)).flatMap(([key, service]) =>

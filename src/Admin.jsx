@@ -194,7 +194,7 @@ function Overview() {
     ...day.rooms.map(room => ({
       key: 'room:' + room.room,
       name: room.room,
-      href: '/staff/handoff',
+      href: '/staff/handoff' + (roomLinks[room.room] ? '?room=' + roomLinks[room.room] : ''),
       active: room.waiting > 0 || room.called > 0 || room.total > 0,
       waiting: room.waiting,
       serving: room.called,
@@ -368,7 +368,7 @@ function Overview() {
         <article className="panel admin-card">
           <div className="dashboard-card-head">
             <h3><Activity size={17} aria-hidden="true" /> System Health</h3>
-            <span className="pill live-pill">Operational</span>
+            <span className={error ? 'pill' : 'pill live-pill'}>{error ? 'Connection problem' : 'Connected'}</span>
           </div>
           <dl className="admin-health-list">
             {data.health && <div><dt><CheckCircle2 size={14} aria-hidden="true" /> Database Read</dt><dd>{data.health.readMs} ms</dd></div>}
@@ -413,6 +413,7 @@ function Reports() {
   </section>;
 }
 
+const roomLinks = { 'Room 007': '007', 'Room OOB': 'oob' };
 const mobilePrimary = new Set(['overview', 'queues', 'arrivals']);
 const shortLabels = { overview: 'Overview', queues: 'Queues', arrivals: 'Arrivals' };
 

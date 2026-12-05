@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Star, Users } from 'lucide-react';
-import { api } from './api.js';
+import { api, date } from './api.js';
 import { DashboardHeading, ErrorNote, LoadingScreen, MobileOverflowMenu, Section, useData } from './components.jsx';
 import './admissions.css';
 
 export const membershipRoleLabels = { junior: 'Junior', senior: 'Senior', senior_star: 'Senior Star', assistant: 'Team Leader Assistant', leader: 'Team Leader' };
 const roleLabels = membershipRoleLabels;
+const ordinaryRoles = ['junior', 'senior', 'senior_star'];
 
 export function MembershipRoleBadge({ role, starCount }) {
   const stars = Math.max(1, starCount ?? 1);
@@ -19,8 +20,31 @@ export function MembershipRoleBadge({ role, starCount }) {
 
 const admissionsPrimary = new Set(['home', 'schedule', 'operations']);
 
+// Keeps the open admissions page in ?view= so refresh, links and Back work.
+export function useAdmissionsView(pages) {
+  const read = () => {
+    const view = new URLSearchParams(window.location.search).get('view');
+    return { view: pages.some(([id]) => id === view) ? view : 'home' };
+  };
+  const [selection, setSelection] = useState(read);
+  useEffect(() => {
+    const onPop = () => setSelection(read());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  });
+  const navigate = (view, options) => {
+    const url = new URL(window.location.href);
+    if (view === 'home') url.searchParams.delete('view'); else url.searchParams.set('view', view);
+    if (url.href !== window.location.href) window.history.pushState(null, '', url);
+    setSelection({ ...options, view });
+    window.scrollTo({ top: 0 });
+  };
+  return [selection, navigate];
+}
+
 export function AdmissionsNavigation({ pages, view, select, extraLink = null, team = false, menuLinks = [] }) {
-  const primary = team && !pages.some(([id]) => id === 'operations') ? new Set(['home', 'schedule', 'team']) : admissionsPrimary;
+  // The team workspace has at most four pages, so all of them stay in the bottom bar.
+  const primary = team ? new Set(pages.map(([id]) => id)) : admissionsPrimary;
   const overflowItems = [
     ...pages
       .filter(([id]) => !primary.has(id))
@@ -61,7 +85,7 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const history = useData(historyOpen && scopeQuery ? '/admissions/membership-history?' + scopeQuery : null);
   const visible = activeScope ? members.filter(member => member.teamId === activeScope.teamId && member.seasonId === activeScope.seasonId) : [];
-  return <Section title="Step 2 · Team membership">
+  return <Section title="Team members">
     {activeScope ? <label>Team and season<select value={activeScope.teamId + ':' + activeScope.seasonId} onChange={event => setSelected(event.target.value)}>
       {scopes.map(scope => <option key={scope.teamId + ':' + scope.seasonId} value={scope.teamId + ':' + scope.seasonId}>
         {data.teams.find(team => team.id === scope.teamId)?.name} / {data.seasons.find(season => season.id === scope.seasonId)?.name}
@@ -86,7 +110,7 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
         }}>
           <div className="admissions-fields">
             <label>Role<select name="role" defaultValue={member.role}>
-              {Object.entries(roleLabels).filter(([key]) => oversight || ['junior', 'senior', 'senior_star'].includes(key)).map(([key, value]) =>
+              {Object.entries(roleLabels).filter(([key]) => oversight || ordinaryRoles.includes(key)).map(([key, value]) =>
                 <option key={key} value={key}>{value}</option>)}
             </select></label>
             <label>Status<select name="active" defaultValue={String(member.active)}>
@@ -121,7 +145,7 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
         <label>Major<input name="major" placeholder="e.g. Software Engineering" maxLength={120} /></label>
         <label>Phone<input name="phone" type="tel" placeholder="01xxxxxxxxx" maxLength={32} /></label>
         <label>Role<select name="role">
-          {Object.entries(roleLabels).filter(([key]) => oversight || ['junior', 'senior', 'senior_star'].includes(key)).map(([key, value]) =>
+          {Object.entries(roleLabels).filter(([key]) => oversight || ordinaryRoles.includes(key)).map(([key, value]) =>
             <option key={key} value={key}>{value}</option>)}
         </select></label>
       </div>
@@ -133,7 +157,7 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
       <summary>Membership history</summary>
       <ErrorNote message={history.error} />
       {history.data?.length === 0 && <p>No changes recorded.</p>}
-      {history.data?.map(entry => <p key={entry.id}>{entry.day} · {entry.action === 'membership.imported' ?
+      {history.data?.map(entry => <p key={entry.id}>{date(entry.day)} · {entry.action === 'membership.imported' ?
         'Excel import · ' + entry.after.changed + ' changes' : [
           entry.after.name,
           entry.before && ((entry.before.active ? roleLabels[entry.before.role] : 'Removed') + ' →'),

@@ -4,7 +4,7 @@ import { api, date } from './api.js';
 import { DashboardHeading, ErrorNote, LoadingScreen, ReportExport, useData } from './components.jsx';
 import { Arrival } from './Ushers.jsx';
 import Registrar from './Registrar.jsx';
-import Queues from './Queues.jsx';
+import Queues, { waitingCount } from './Queues.jsx';
 import FileRequests from './AdmissionsFileRequests.jsx';
 import { WalkIn } from './AdmissionsVisits.jsx';
 import RescheduleReservation from './RescheduleReservation.jsx';
@@ -59,7 +59,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
   const visibleQueues = (view === 'queues' && service)
     ? (data?.queues ?? []).filter(q => q.key === service)
     : (data?.queues ?? []);
-  const totalWaiting = visibleQueues.reduce((sum, q) => sum + (q.peopleAhead || 0), 0);
+  const totalWaiting = visibleQueues.reduce((sum, q) => sum + waitingCount(q), 0);
   const totalServing = visibleQueues.filter(q => Boolean(q.nowServing)).length;
   const totalStaffWorking = visibleQueues.reduce((sum, q) => sum + (q.staffWorking || 0), 0);
   const totalCompleted = visibleQueues.reduce((sum, q) => sum + (q.completed || 0), 0);

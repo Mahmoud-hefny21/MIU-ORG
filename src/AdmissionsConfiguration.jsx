@@ -123,10 +123,13 @@ export default function AdmissionsConfiguration({ seasons, submit, busy }) {
               <option value="">Choose staff</option>
               {data.staff.map(item => <option value={item.id} key={item.id}>{item.name} · {staffRoles[item.role]}</option>)}
             </select></label>
-            {staff && <label>Authorized rooms<select name="rooms" multiple required key={staff + JSON.stringify(data.staffRooms[staff])}
-              defaultValue={data.staffRooms[staff] ?? []}>
-              {data.rooms.map(item => <option key={item}>{item}</option>)}
-            </select></label>}
+            {staff && <fieldset key={staff + JSON.stringify(data.staffRooms[staff])}><legend>Authorized rooms</legend>
+              <div className="admissions-actions">
+                {data.rooms.map(item => <label className="admissions-checkbox" key={item}>
+                  <input type="checkbox" name="rooms" value={item} defaultChecked={(data.staffRooms[staff] ?? []).includes(item)} /> {item}
+                </label>)}
+              </div>
+            </fieldset>}
             <button className="button primary" disabled={!staff || busy}>Save room access</button>
           </form>
         </div>

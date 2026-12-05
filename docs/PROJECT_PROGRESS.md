@@ -18,4 +18,13 @@
 - Added focused server modules for Admissions membership, scheduling, import, attendance export, communications, dashboard, operation access and handoff. Added server/operations.js for existing operational APIs and server/service-catalog.js and server/queue-numbering.js for shared configuration and allocation.
 - Added dedicated Office and team views, shared task, import, dashboard and communications views, and contextual visit, preparation and file controls.
 - Added Admissions tests in test, isolated fixtures and verification scripts in scripts, documentation and captures in docs.
-- Existing business routes, authentication model, SQL adapters, branding assets and deployment configuration remain in their existing locations. No existing file was deleted.
+- Existing business routes, authentication model, SQL adapters, branding assets and deployment configuration remain in their existing locations.
+
+## Cleanup and simplification (2026-12-06)
+
+- Schedule page rebuilt around task cards (tap a name, then a task; drag on desktop) with Daily tasks, Batches, Task types and Attendance tabs. Members see only their task, team distribution and attendance.
+- Admissions pages keep the open page in `?view=` for refresh, links and Back.
+- Fixed: Excel annual renewal flag was never sent to the server; Excel hyperlink/rich-text cells were rejected; staff queue "Waiting" counted the ticket being served; Admin "System Health" always showed Operational; duplicate event creation after save; directory search crash on empty fields; misleading "Today"/"Absent" dashboard labels.
+- Deleted: unused `AdminInsights` component, about 330 lines of unused CSS, unneeded exports, `docs/ADMIN_IMPLEMENTATION_PLAN.md` (merged into `docs/IMPLEMENTATION_PLAN.md`, renamed from `implementation-plan.md`) and `docs/screenshots/dashboard-review`.
+- Verified: 29/29 tests, production build, and a fixture browser pass for Leader, Member, Admissions Office, Registrar staff and Admin pages.
+- Team roles simplified: leaders and assistants open straight to daily tasks (no separate Overview or Reports); members get one "My day" page (task, team distribution, attendance) plus Team and Updates.
