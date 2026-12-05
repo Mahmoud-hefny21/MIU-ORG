@@ -7,7 +7,7 @@ export function pushSettings(env) {
 
 export function clientConfig(env) {
   return {
-    googleClientId: env.GOOGLE_CLIENT_ID || null,
+    googleClientId: env.GOOGLE_CLIENT_ID?.trim() || null,
     pushAppId: createPush(pushSettings(env)).config,
     campusImage: campusImageUrl(env),
   };

@@ -24,7 +24,9 @@ export function publicUser(user) {
 
 const accountDetails = ({ id, username, email, display_name, role }) => ({ id, username, email, name: display_name, role });
 
-export function createAuth({ pool, googleClientId, secure, accounts: fixtureAccounts = [] }) {
+export function createAuth({ pool, googleClientId: rawClientId, secure, accounts: fixtureAccounts = [] }) {
+  // Env values pasted into Vercel often carry a trailing newline, which breaks the audience check.
+  const googleClientId = typeof rawClientId === 'string' ? rawClientId.trim() : '';
   const sessions = new Map();
   const cookie = { httpOnly: true, secure, sameSite: 'lax', path: '/' };
   const sessionKey = req => /(?:^|;\s*)miu_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
@@ -111,14 +113,19 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
       try {
         claims = (await google.verifyIdToken({ idToken: credential, audience: googleClientId })).getPayload();
       } catch {
-        requireCondition(false, 'Google sign-in could not be verified.', 401);
+        requireCondition(false, 'Google sign-in could not be verified. Refresh the page and try again.', 401);
       }
       const email = typeof claims?.email === 'string' ? claims.email.toLowerCase() : '';
       requireCondition(claims?.email_verified === true && claims.hd === domain && miuEmail.test(email) &&
         email.length <= 190 && typeof claims.sub === 'string' && claims.sub.length > 0 && claims.sub.length <= 255,
         'Use your verified MIU university Google account.', 403);
-      const query = 'SELECT * FROM queue_accounts WHERE LOWER(email) = LOWER(?)';
-      let [[user]] = await pool.execute(query, [email]);
+      const byEmail = 'SELECT * FROM queue_accounts WHERE LOWER(email) = LOWER(?)';
+      const bySubject = 'SELECT * FROM queue_accounts WHERE google_subject = ?';
+      let [[user]] = await pool.execute(byEmail, [email]);
+      if (!user) {
+        // The same Google account may already be linked under an older address (renamed mailbox).
+        [[user]] = await pool.execute(bySubject, [claims.sub]);
+      }
       if (!user) {
         const name = (typeof claims.name === 'string' ? claims.name.trim() : '') || email.split('@')[0];
         try {
@@ -127,16 +134,20 @@ export function createAuth({ pool, googleClientId, secure, accounts: fixtureAcco
         } catch (error) {
           if (error.code !== 'ER_DUP_ENTRY') throw error;
         }
-        [[user]] = await pool.execute(query, [email]);
+        [[user]] = await pool.execute(byEmail, [email]);
+        if (!user) [[user]] = await pool.execute(bySubject, [claims.sub]);
       }
-      requireCondition(user && universityRoles.includes(user.role) && (!user.google_subject || user.google_subject === claims.sub),
+      requireCondition(user, 'Google sign-in could not be completed. Try again.', 409);
+      requireCondition(universityRoles.includes(user.role),
         'This university account has no Smart Queue access. Contact your administrator.', 403);
+      requireCondition(!user.google_subject || user.google_subject === claims.sub,
+        'This MIU email is linked to a different Google account. Ask an administrator to reset the link.', 403);
       const [result] = await pool.execute(
         'UPDATE queue_accounts SET google_subject = ? WHERE id = ? AND role = ? AND (google_subject IS NULL OR google_subject = ?)',
         [claims.sub, user.id, user.role, claims.sub],
       );
-      requireCondition(result.affectedRows, 'Google account no longer matches this invitation.', 403);
-      return user;
+      requireCondition(result.affectedRows, 'Your account changed while signing in. Try again.', 409);
+      return { ...user, google_subject: claims.sub };
     },
     async session(req, res, user) {
       await removeSession(sessionKey(req));

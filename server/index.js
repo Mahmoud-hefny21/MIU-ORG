@@ -35,8 +35,9 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   }
   const app = express();
   const api = express.Router();
-  const origins = (env.APP_ORIGINS || ('http://localhost:5173,http://localhost:' + (env.PORT || 3001))).split(',').map(value => value.trim());
+  const origins = (env.APP_ORIGINS || ('http://localhost:5173,http://localhost:' + (env.PORT || 3001))).split(',').map(value => value.trim().replace(/\/+$/, '')).filter(Boolean);
   if (env.VERCEL_URL) origins.push('https://' + env.VERCEL_URL);
+  if (env.VERCEL_BRANCH_URL) origins.push('https://' + env.VERCEL_BRANCH_URL);
   if (env.VERCEL_PROJECT_PRODUCTION_URL) origins.push('https://' + env.VERCEL_PROJECT_PRODUCTION_URL);
   app.disable('x-powered-by');
   if (env.VERCEL === '1') app.set('trust proxy', 1);

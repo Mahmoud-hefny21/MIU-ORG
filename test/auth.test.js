@@ -12,6 +12,9 @@ function database(accounts = []) {
         if (statement.startsWith('SELECT * FROM queue_accounts WHERE LOWER(email)')) {
           return [[rows.find(user => user.email === values[0])].filter(Boolean)];
         }
+        if (statement.startsWith('SELECT * FROM queue_accounts WHERE google_subject')) {
+          return [rows.filter(user => user.google_subject === values[0])];
+        }
         if (statement.startsWith('SELECT * FROM queue_accounts WHERE LOWER(username)')) {
           return [rows.filter(user => user.username?.toLowerCase() === values[0].toLowerCase())];
         }
@@ -42,13 +45,30 @@ test('verified MIU Google sign-in creates a student account', async t => {
   };
   t.mock.method(OAuth2Client.prototype, 'verifyIdToken', async () => ({ getPayload: () => claims }));
   const { pool, rows } = database();
-  const auth = createAuth({ pool, googleClientId: 'test-client-id' });
+  const auth = createAuth({ pool, googleClientId: 'test-client-id\n' });
 
   const user = await auth.google('verified-test-token');
 
   assert.equal(user.role, 'student');
+  assert.equal(user.google_subject, claims.sub);
   assert.equal(rows[0].role, 'student');
   assert.equal(rows[0].google_subject, claims.sub);
+});
+
+test('Google sign-in trims the client ID and explains linking problems', async t => {
+  const claims = { email: 'staff@miuegypt.edu.eg', email_verified: true, hd: 'miuegypt.edu.eg', sub: 'new-subject' };
+  let audience;
+  t.mock.method(OAuth2Client.prototype, 'verifyIdToken', async options => { audience = options.audience; return { getPayload: () => claims }; });
+  const { pool } = database([
+    { id: 'staff', email: 'staff@miuegypt.edu.eg', role: 'registrar', google_subject: 'old-subject' },
+    { id: 'renamed', email: 'old.name@miuegypt.edu.eg', role: 'registrar', google_subject: 'renamed-subject' },
+  ]);
+  const auth = createAuth({ pool, googleClientId: '  client-id\n' });
+
+  await assert.rejects(auth.google('token'), { status: 403, message: /different Google account/ });
+  assert.equal(audience, 'client-id');
+  Object.assign(claims, { email: 'new.name@miuegypt.edu.eg', sub: 'renamed-subject' });
+  assert.equal((await auth.google('token')).id, 'renamed');
 });
 
 test('username and password sign-in accepts applicants but rejects university accounts', async () => {
