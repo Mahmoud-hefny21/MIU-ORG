@@ -171,7 +171,7 @@
   }
 
   .shell {
-    max-width: 1680px;
+    max-width: 1280px;
     width: 100%;
     padding-inline: clamp(16px, 3vw, 44px);
     margin-inline: auto;
@@ -775,7 +775,7 @@
     background: var(--accent);
   }
   main.shell > .error {
-    max-width: 1320px;
+    max-width: 1120px;
     margin: 14px auto 0;
   }
   main [role="status"]:not(.pill):not(.loading-screen) {
@@ -785,7 +785,7 @@
     padding: 6px 2px;
   }
   main.shell > [role="status"]:not(.pill):not(.loading-screen) {
-    max-width: 1320px;
+    max-width: 1120px;
     margin: 10px auto 0;
   }
 
@@ -979,7 +979,7 @@
   .login-google-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* ── Workspace Layout & Sections ─────────────────────────────────── */
-  .workspace { max-width: 1320px; margin: 24px auto 0; }
+  .workspace { max-width: 1120px; margin: 24px auto 0; }
   .workspace h1 { margin: 2px 0 8px; }
   .workspace .intro { max-width: 72ch; margin-bottom: 18px; }
   .workspace .primary { border-radius: 999px; }
@@ -1197,7 +1197,7 @@
   }
 
   /* ── Customer Home & Services ────────────────────────────────────── */
-  .customer-home { max-width: 1320px; }
+  .customer-home { max-width: 1120px; }
   .customer-banner, .profile-cover {
     position: relative;
     isolation: isolate;
@@ -1343,31 +1343,31 @@
     width: 4px;
     background: var(--brand);
   }
-  .service-list .account-card[href="/services/finance"]::before {
+  .service-list .account-card[data-service="finance"]::before {
     background: var(--finance-accent);
   }
-  .service-list .account-card[href="/services/finance"] .icon-box {
+  .service-list .account-card[data-service="finance"] .icon-box {
     background: var(--finance-soft);
     color: var(--finance-accent);
     border-color: color-mix(in srgb, var(--finance-accent) 18%, transparent);
   }
-  .service-list .account-card[href="/services/finance"]:hover {
+  .service-list .account-card[data-service="finance"]:hover {
     border-color: var(--finance-accent);
   }
-  .service-list .account-card[href="/services/finance"]:hover .icon-box {
+  .service-list .account-card[data-service="finance"]:hover .icon-box {
     background: var(--finance-accent);
     color: var(--card);
   }
-  .service-list .account-card[href="/services/finance"] > svg {
+  .service-list .account-card[data-service="finance"] > svg {
     color: var(--finance-accent);
   }
-  .service-list .account-card[href="/services/advising"]::before {
+  .service-list .account-card[data-service="advising"]::before {
     background: var(--advising-accent);
   }
-  .service-list .account-card[href="/services/advising"]:hover {
+  .service-list .account-card[data-service="advising"]:hover {
     border-color: var(--advising-accent);
   }
-  .service-list .account-card[href="/services/advising"] .icon-box {
+  .service-list .account-card[data-service="advising"] .icon-box {
     background: var(--advising-soft);
     color: var(--advising-accent);
   }
@@ -1410,25 +1410,25 @@
     height: 3px;
     background: var(--brand);
   }
-  .quick-services a[href="/services/finance"]::before {
+  .quick-services a[data-service="finance"]::before {
     background: var(--finance-accent);
   }
-  .quick-services a[href="/services/finance"] .icon-box {
+  .quick-services a[data-service="finance"] .icon-box {
     background: var(--finance-soft);
     color: var(--finance-accent);
     border-color: color-mix(in srgb, var(--finance-accent) 18%, transparent);
   }
-  .quick-services a[href="/services/finance"]:hover {
+  .quick-services a[data-service="finance"]:hover {
     border-color: var(--finance-accent);
   }
-  .quick-services a[href="/services/finance"]:hover .icon-box {
+  .quick-services a[data-service="finance"]:hover .icon-box {
     background: var(--finance-accent);
     color: var(--card);
   }
-  .quick-services a[href="/services/advising"]::before {
+  .quick-services a[data-service="advising"]::before {
     background: var(--advising-accent);
   }
-  .quick-services a[href="/services/advising"]:hover {
+  .quick-services a[data-service="advising"]:hover {
     border-color: var(--advising-accent);
   }
   .quick-services a:hover {
@@ -1922,52 +1922,11 @@
   }
   .queue-compact-note svg { color: var(--accent); flex-shrink: 0; }
 
-  .service-summary-card {
-    display: grid;
-    gap: 10px;
-    padding: 18px 20px;
-  }
-  .service-summary-card h2 { font-size: .98rem; }
-  .service-summary-card > p { font-size: .88rem; }
-  .room-routing-compact {
-    display: grid;
-    gap: 8px;
-    margin: 2px 0 0;
-    padding: 0;
-    list-style: none;
-  }
-  .room-routing-compact li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: var(--soft);
-    font-size: .84rem;
-    font-weight: 650;
-  }
-  .room-routing-compact .pill {
-    white-space: nowrap;
-    background: var(--card);
-    padding: 4px 10px;
-    font-size: .76rem;
-  }
-
   .booking-compact-card {
-    position: relative;
-    overflow: hidden;
     padding: 20px 22px;
     gap: 13px;
     border-color: var(--line-strong);
-  }
-  .booking-compact-card::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 3px;
-    background: var(--button);
+    border-top: 3px solid var(--brand);
   }
   .booking-card-head {
     display: flex;

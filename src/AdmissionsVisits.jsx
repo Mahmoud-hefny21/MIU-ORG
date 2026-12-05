@@ -26,7 +26,7 @@ export function TransferForm({ ticket, services, submit }) {
       <label>Destination room<select name="room" key={serviceId} defaultValue={ticket.room} required>
         {service.rooms.map(room => <option key={room}>{room}</option>)}
       </select></label>
-      <button className="button" disabled={busy}>Transfer</button>
+      <button className="button primary" disabled={busy}>Transfer</button>
     </form>
   </details>;
 }
@@ -38,7 +38,7 @@ export function WalkIn({ services, submit }) {
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState(null);
   return <Section title="Walk-in">
-    <form className="panel stack" onSubmit={async event => {
+    <form className="panel admissions-card" onSubmit={async event => {
       event.preventDefault();
       const form = event.currentTarget;
       const { education, ...visit } = Object.fromEntries(new FormData(form));
@@ -52,17 +52,21 @@ export function WalkIn({ services, submit }) {
         form.reset();
       }
     }}>
-      <label>Service<select required value={service} onChange={event => setService(event.target.value)}>
-        <option value="">Choose a service</option>
-        {options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>
-      {service === 'registrar' && <label>Educational system<select name="education" required>
-        <option value="">Choose an educational system</option>
-        {['American', 'British', 'IG', 'Egyptian Thanaweya Amma'].map(value => <option key={value}>{value}</option>)}
-      </select></label>}
+      <div className="admissions-fields">
+        <label>Service<select required value={service} onChange={event => setService(event.target.value)}>
+          <option value="">Choose a service</option>
+          {options.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select></label>
+        {service === 'registrar' && <label>Educational system<select name="education" required>
+          <option value="">Choose an educational system</option>
+          {['American', 'British', 'IG', 'Egyptian Thanaweya Amma'].map(value => <option key={value}>{value}</option>)}
+        </select></label>}
+      </div>
       <VisitFields required />
-      <button className="button primary" disabled={busy}>Book and check in</button>
-      {receipt && <p role="status">{receipt.label} · {receipt.name} · {receipt.room}</p>}
+      <div className="admissions-actions">
+        <button className="button primary" disabled={busy}>Book and check in</button>
+      </div>
+      {receipt && <p role="status" className="pill">{receipt.label} · {receipt.name} · {receipt.room}</p>}
     </form>
   </Section>;
 }

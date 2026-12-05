@@ -30,7 +30,7 @@ function ServiceSettings({ serviceKey, service, save, busy }) {
     <label>Description<textarea name="description" maxLength={400} defaultValue={service?.description} /></label>
     <label>Instructions<textarea name="instructions" maxLength={1500} defaultValue={service?.instructions} /></label>
     <label>Official online URL<input name="onlineUrl" type="url" maxLength={500} defaultValue={service?.onlineUrl} /></label>
-    <label><input name="waitForFile" type="checkbox" defaultChecked={service?.waitForFile} /> Require file ready before calling the ticket</label>
+    <label className="admissions-checkbox"><input name="waitForFile" type="checkbox" defaultChecked={service?.waitForFile} /> Require file ready before calling the ticket</label>
     {routing.map((rule, index) => <div className="admissions-fields" key={index}>
       {['faculty', 'major', 'room'].map(field => <label key={field}>{field[0].toUpperCase() + field.slice(1)}
         <input value={rule[field]} maxLength={100} required={field === 'room'} onChange={event => {
@@ -38,10 +38,12 @@ function ServiceSettings({ serviceKey, service, save, busy }) {
           setRouting(items => items.map((item, cursor) => cursor === index ? { ...item, [field]: value } : item));
         }} />
       </label>)}
-      <button className="button" type="button" onClick={() => setRouting(items => items.filter((_, cursor) => cursor !== index))}>Remove rule</button>
+      <button className="button secondary" type="button" onClick={() => setRouting(items => items.filter((_, cursor) => cursor !== index))}>Remove rule</button>
     </div>)}
-    <button className="button" type="button" onClick={() => setRouting(items => [...items, { faculty: '', major: '', room: '' }])}>Add routing rule</button>
-    <button className="button primary" disabled={busy}>Save service</button>
+    <div className="admissions-actions">
+      <button className="button secondary" type="button" onClick={() => setRouting(items => [...items, { faculty: '', major: '', room: '' }])}>Add routing rule</button>
+      <button className="button primary" disabled={busy}>Save service</button>
+    </div>
   </form>;
 }
 
@@ -60,10 +62,14 @@ export default function AdmissionsConfiguration({ seasons, submit, busy }) {
   const dayStart = [Math.floor(data.operationalDayStart / 60), data.operationalDayStart % 60].map(value => String(value).padStart(2, '0')).join(':');
   return <>
     <Section title="Services">
-      <label>Select service<select value={serviceKey} onChange={event => setServiceKey(event.target.value)}>
-        <option value="">New service</option>
-        {Object.entries(data.services).map(([key, service]) => <option key={key} value={key}>{service.name}</option>)}
-      </select></label>
+      <div className="panel admissions-toolbar">
+        <div className="admissions-toolbar-left">
+          <label>Select service<select value={serviceKey} onChange={event => setServiceKey(event.target.value)}>
+            <option value="">New service</option>
+            {Object.entries(data.services).map(([key, service]) => <option key={key} value={key}>{service.name}</option>)}
+          </select></label>
+        </div>
+      </div>
       <ServiceSettings key={serviceKey + JSON.stringify(service)} serviceKey={serviceKey} service={service} save={save} busy={busy} />
     </Section>
     <Section title="Rooms, schedule reset & staff access">

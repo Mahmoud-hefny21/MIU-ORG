@@ -688,26 +688,44 @@
   }
 
   .admissions-assignment-controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 16px;
   }
 
-  .admissions-assignment-controls:has(details[open]) {
-    grid-template-columns: minmax(0, 1fr);
+  .admissions-assignment-controls .dashboard-date-control {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--soft);
+  }
+  .admissions-assignment-controls .dashboard-date-control summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .88rem;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .admissions-assignment-controls .dashboard-date-control[open] {
+    width: 100%;
+    background: var(--panel);
+    padding: 14px 16px;
   }
 
   .admissions-bulk-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
-    gap: 8px;
-    padding-block: 12px;
-  }
-
-  .admissions-assignment-row:nth-child(even) {
-    background: var(--soft);
+    gap: 10px;
+    padding-block: 10px;
   }
 
   .admissions-assignment-toolbar,
@@ -724,20 +742,28 @@
     max-width: 24rem;
   }
 
+  .admissions-checkbox,
   .admissions-assignment-toolbar .admissions-checkbox {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
+    min-height: 40px;
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .admissions-checkbox input {
     width: 18px;
     min-height: 0;
     height: 18px;
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--brand);
   }
 
   .admissions-assignment-list {
+    display: grid;
+    gap: 8px;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -745,11 +771,20 @@
 
   .admissions-assignment-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(8rem, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 15rem);
     align-items: center;
     gap: 12px;
-    padding-block: 8px;
-    border-top: 1px solid var(--line);
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--panel);
+    transition: border-color var(--ease), background-color var(--ease);
+  }
+  .admissions-assignment-row:nth-child(even) {
+    background: var(--soft);
+  }
+  .admissions-assignment-row:hover {
+    border-color: var(--line-strong);
   }
 
   .admissions-assignment-row strong,
@@ -760,19 +795,21 @@
 
   .admissions-assignment-row select {
     min-width: 0;
-    min-height: 44px;
+    min-height: 40px;
     margin: 0;
   }
 
   .admissions-save-tasks {
     align-items: center;
-    padding: 10px 14px;
+    padding: 12px 18px;
+    border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow-hover);
   }
 
   .admissions-save-tasks.is-sticky {
     position: sticky;
-    bottom: 12px;
-    z-index: 1;
+    bottom: 14px;
+    z-index: 15;
   }
 
   .admissions-save-tasks .admissions-actions {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Component, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ClipboardCheck, Download, Headphones, Home, LayoutGrid, LogOut, Moon, ScanLine, Sun, Ticket, UserRound, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
@@ -8,6 +8,7 @@ import { getPush } from './integrations.js';
 import { ErrorNote, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
+import { customerServicesLink, customerTicketsLink } from './Customer.jsx';
 import NotificationPrompt, { postponeNotifications, shouldOfferNotifications } from './NotificationPrompt.jsx';
 import { homeFor, Page, readRoute } from './routes.jsx';
 
@@ -17,6 +18,30 @@ function initialTheme() {
     if (saved === 'dark' || saved === 'light') return saved;
   } catch { /* Storage can be disabled by browser settings. */ }
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+class PageErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section className="workspace panel stack" role="alert">
+          <h2>Something went wrong</h2>
+          <ErrorNote message={this.state.error.message || 'This page could not be displayed.'} />
+          <div>
+            <button type="button" className="button primary" onClick={() => window.location.reload()}>Reload page</button>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function App() {
@@ -34,6 +59,11 @@ function App() {
   const [install, setInstall] = useState(null);
   const route = readRoute(window.location.pathname);
   const isCustomer = ['applicant', 'student'].includes(user?.role);
+  const workspaceRole = user?.role === 'admin' && route.area === 'staff' && ['student', 'applicant'].includes(route.detail)
+    ? route.detail : null;
+  const workspaceQuery = workspaceRole ? new URLSearchParams(window.location.search) : null;
+  const workspaceServices = workspaceQuery?.has('service') || workspaceQuery?.get('view') === 'services';
+  const workspaceTickets = workspaceQuery?.get('view') === 'tickets';
   const isUsher = ['outside', 'inside_007', 'inside_oob'].includes(user?.role);
   const hasCustomerNav = isCustomer || isUsher;
   const usherRoleLink = user?.role === 'outside'
@@ -151,7 +181,16 @@ function App() {
         setOfferPush(false);
       }} />}
       {pushStatus && <p role="status">{pushStatus}</p>}
-      {ready && hasCustomerNav && <nav className="customer-nav" aria-label="Smart Queue">
+      {ready && workspaceRole && <nav className="customer-nav" aria-label="Smart Queue">
+        <a href={'/staff/' + workspaceRole} aria-current={!workspaceServices && !workspaceTickets ? 'page' : undefined}><Home size={19} /> Home</a>
+        <a href={customerTicketsLink(workspaceRole)} aria-current={workspaceTickets ? 'page' : undefined}><Ticket size={19} /> Tickets</a>
+        <a href={customerServicesLink(workspaceRole)} aria-current={workspaceServices ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+        <MobileOverflowMenu items={[
+          { id: 'admin', icon: LayoutGrid, label: 'Admin Dashboard', href: '/staff/overview' },
+          { id: 'help', icon: Headphones, label: 'Smart Queue Help', href: '/help' },
+        ]} />
+      </nav>}
+      {ready && hasCustomerNav && (route.area !== 'admissions' || !user.admissions) && <nav className="customer-nav" aria-label="Smart Queue">
         <a href="/home" aria-current={route.area === 'home' ? 'page' : undefined}><Home size={19} /> Home</a>
         <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> Tickets</a>
         {user.admissions ? (
@@ -177,7 +216,7 @@ function App() {
           setStartupAttempt(attempt => attempt + 1);
         }}>Try again</button>
       </section>}
-      {(ready || route.area === 'help') && <Page route={route} user={user} config={config} theme={theme} />}
+      {(ready || route.area === 'help') && <PageErrorBoundary><Page route={route} user={user} config={config} theme={theme} /></PageErrorBoundary>}
       {!ready && !startupError && route.area !== 'help' && <LoadingScreen label="Loading your page…" />}
     </main>
     <SiteFooter theme={theme} home={home} />

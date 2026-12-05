@@ -24,6 +24,8 @@ The original regression caught a reservation idempotency defect during developme
 The mobile team check verifies that the workspace navigation is fixed at the bottom, the general Smart Queue bar is hidden on that route, and the Menu contains both team pages and Smart Queue links.
 
 The browser check also opens Reports from the Admissions Office bottom Menu and verifies that the downloaded Excel workbook retains the shared formatting.
+
+The customer workflow check covers Home → Services → booking → QR ticket and opening My Profile from the mobile Menu for Student and Applicant. Students linked to Admissions can open Team directly and find Services in the Menu. The administrator's Student and Applicant workspaces support booking under the signed-in administrator's identity, with role-specific tickets.
 3. For the SQL Server transaction check, create a disposable localhost database named miu_admissions_test_<hex>. Supply the JSON connection settings in MIU_ADMISSIONS_SQL_TEST_CONFIG and run node scripts/admissions-sql-check.js. Clean up the disposable database afterward.
 4. Compare the existing mobile booking and staff screenshots with their updated versions. Review the Office desktop, room usher mobile and Leader mobile captures at their native dimensions.
 

@@ -153,7 +153,7 @@ try {
   const [reservation] = await call('applicant', '/tickets');
   const room = await pageFor('inside', true);
   await room.goto(fixture.url + '/admissions');
-  await room.getByRole('heading', { name: 'My work', exact: true }).waitFor();
+  await room.getByRole('heading', { name: 'My Work Today', exact: true }).waitFor();
   await room.getByText('Room 007', { exact: true }).waitFor();
   assert.equal(await room.getByText('Outside desk', { exact: true }).count(), 0);
   if (process.env.ADMISSIONS_SCREENSHOTS_DIR) {
@@ -179,7 +179,8 @@ try {
   await outsidePage.getByRole('heading', { name: 'Walk-in', exact: true }).waitFor();
 
   await room.getByRole('button', { name: 'Open room handoffs', exact: true }).click();
-  await room.getByRole('heading', { name: reservation.label + ' · Fixture applicant' }).waitFor();
+  const handoff = room.locator('.registrar-handoff').filter({ hasText: reservation.label });
+  await handoff.getByText('Fixture applicant', { exact: true }).waitFor();
   await room.getByRole('button', { name: 'Start preparation', exact: true }).click();
   await room.getByRole('button', { name: 'Mark ready for Registrar', exact: true }).click();
   await room.getByText('Ready for Registrar', { exact: true }).waitFor();
@@ -190,7 +191,7 @@ try {
   const staff = await pageFor('first');
   await staff.goto(fixture.url + '/staff/queues');
   await staff.getByRole('button', { name: 'Call next', exact: true }).click();
-  await staff.getByText(reservation.label, { exact: true }).waitFor();
+  await staff.getByLabel('Live operations summary').getByText(reservation.label, { exact: true }).waitFor();
   await noOverflow(staff);
   await staff.screenshot({ path: fileURLToPath(new URL('service-staff-desktop.png', captures)), fullPage: true });
   await staff.setViewportSize({ width: 393, height: 852 });

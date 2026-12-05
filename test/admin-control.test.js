@@ -31,3 +31,38 @@ test('admin booking controls, search, overview and timeline enforce role boundar
   assert.equal(overview.today.averageWait, null);
   assert.equal(typeof overview.health.readMs, 'number');
 });
+
+test('admin customer workspaces create and show only the administrator’s own role-specific bookings', async t => {
+  const fixture = await admissionsFixture();
+  t.after(() => fixture.close());
+  const admin = await fixture.login('admin');
+  const student = await fixture.login('stranger');
+  const studentPath = '/admin/customer-services/student';
+  const applicantPath = '/admin/customer-services/applicant';
+
+  assert.equal((await fixture.request(studentPath + '/advising', { cookie: student })).status, 403);
+  assert.equal((await fixture.request(studentPath + '/registrar', { cookie: admin })).status, 404);
+  const applicantServices = await (await fixture.request(applicantPath, { cookie: admin })).json();
+  assert.deepEqual(applicantServices.map(service => service.id).sort(), ['finance', 'registrar']);
+  const workspace = await (await fixture.request(studentPath + '/advising', { cookie: admin })).json();
+  const service = await (await fixture.request('/services/advising', { cookie: student })).json();
+  assert.deepEqual(workspace.bookingDays, service.bookingDays);
+  const body = { day: fixtureDay, start: '08:30', education: 'Egyptian Thanaweya Amma', requestId: randomUUID(), accountId: 'stranger' };
+  const path = applicantPath + '/registrar/reservations';
+  assert.equal((await fixture.request('/services/registrar/reservations', { cookie: admin, body })).status, 403);
+  assert.equal((await fixture.request(path, { cookie: student, body })).status, 403);
+  assert.equal((await fixture.request(studentPath + '/registrar/reservations', { cookie: admin, body })).status, 404);
+  const response = await fixture.request(path, { cookie: admin, body });
+  assert.equal(response.status, 201);
+  const { id } = await response.json();
+  assert.deepEqual(await (await fixture.request(path, { cookie: admin, body })).json(), { id });
+  assert.equal((await fixture.request(path, { cookie: admin, body: { ...body, requestId: randomUUID() } })).status, 409);
+  const [ticket] = await (await fixture.request('/admin/customer-tickets/applicant', { cookie: admin })).json();
+  assert.equal(ticket.id, id);
+  assert.equal(ticket.room, 'Room OOB');
+  assert.deepEqual(await (await fixture.request('/admin/customer-tickets/student', { cookie: admin })).json(), []);
+  assert.deepEqual(await (await fixture.request('/tickets', { cookie: student })).json(), []);
+  assert.equal((await fixture.request('/tickets/' + id + '/qr', { cookie: admin })).status, 200);
+  assert.equal((await fixture.request('/tickets/' + id + '/qr', { cookie: student })).status, 404);
+  assert.equal((await fixture.store.read()).tickets[0].accountId, 'admin');
+});

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Booking, CustomerHome, Services, Tickets } from './Customer.jsx';
+import { Booking, CustomerHome, customerServicesLink, customerServicesPath, Services, Tickets } from './Customer.jsx';
 import Operations from './Operations.jsx';
 import Admin from './Admin.jsx';
 import Advising from './Advising.jsx';
@@ -49,15 +49,15 @@ function Redirect({ to }) {
   return <LoadingScreen label="Loading your page…" />;
 }
 
-function ServicePage({ id, showBooking }) {
-  const { data, error } = useData('/services');
+function ServicePage({ id, showBooking, workspaceRole }) {
+  const { data, error } = useData(customerServicesPath(workspaceRole));
   const service = data?.find(item => item.id === id);
-  if (service?.id === 'advising') return <Advising service={service} showBooking={showBooking} />;
-  if (service) return <Booking service={service} showBooking={showBooking} />;
+  if (service?.id === 'advising') return <Advising service={service} showBooking={showBooking} workspaceRole={workspaceRole} />;
+  if (service) return <Booking service={service} showBooking={showBooking} workspaceRole={workspaceRole} />;
   return <div className="workspace">
     <ErrorNote message={error || (data ? 'Service unavailable for this account.' : '')} />
     {!data && !error && <LoadingScreen label="Loading your page…" />}
-    <a className="text-button" href="/services">All services</a>
+    <a className="text-button" href={customerServicesLink(workspaceRole)}>All services</a>
   </div>;
 }
 
@@ -82,7 +82,12 @@ export function Page({ route, user, config, theme }) {
   const staff = staffPages[user.role];
   const customerAccess = !staff || usherRoles.includes(user.role);
   if (user.role === 'admin' && area === 'staff' && ['student', 'applicant'].includes(detail)) {
-    return <Services previewRole={detail} />;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'tickets') return <Tickets focused={params.get('ticket')} workspaceRole={detail} />;
+    const service = params.get('service');
+    if (service) return <ServicePage id={service} workspaceRole={detail} />;
+    if (params.get('view') === 'services') return <Services workspaceRole={detail} />;
+    return <CustomerHome campusImage={config?.campusImage} workspaceRole={detail} />;
   }
   if (staff && area === 'staff' && staff.includes(detail)) {
     return user.role === 'admin' ? <Admin user={user} view={detail} /> : <Operations user={user} view={detail} />;

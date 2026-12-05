@@ -50,7 +50,7 @@ export default function MembershipImport({ data, reload }) {
   }
 
   return <Section title="Excel membership import">
-    <form className="panel stack" onChange={() => { setPreview(null); setResult(''); }} onSubmit={event => {
+    <form className="panel admissions-card" onChange={() => { setPreview(null); setResult(''); }} onSubmit={event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       const [teamId, seasonId] = form.get('scope').split(':');
@@ -62,34 +62,46 @@ export default function MembershipImport({ data, reload }) {
         setPreview({ ...await api('/admissions/import/preview', 'POST', { teamId, seasonId, rows }), annual: Boolean(renewalYear) });
       });
     }}>
-      <button type="button" className="button secondary" disabled={busy} onClick={() =>
-        run(() => downloadExcel('/admissions/import/template'))}>Download blank Excel template</button>
-      <label>Team and season<select name="scope" disabled={busy}>
-        {scopes.map(({ teamId, seasonId }) => <option key={teamId + ':' + seasonId} value={teamId + ':' + seasonId}>
-          {data.teams.find(team => team.id === teamId)?.name} / {data.seasons.find(season => season.id === seasonId)?.name}
-        </option>)}
-      </select></label>
+      <div className="admissions-card-head">
+        <h3>Bulk roster upload</h3>
+        <button type="button" className="button secondary" disabled={busy} onClick={() =>
+          run(() => downloadExcel('/admissions/import/template'))}>Download blank Excel template</button>
+      </div>
       <p className="muted">Fill in the Members sheet and upload it here. The selected roster supplies the team and period.</p>
+      <div className="admissions-fields">
+        <label>Team and season<select name="scope" disabled={busy}>
+          {scopes.map(({ teamId, seasonId }) => <option key={teamId + ':' + seasonId} value={teamId + ':' + seasonId}>
+            {data.teams.find(team => team.id === teamId)?.name} / {data.seasons.find(season => season.id === seasonId)?.name}
+          </option>)}
+        </select></label>
+        <label>Upload completed Excel sheet<input name="file" type="file" accept=".xlsx" disabled={busy} required /></label>
+      </div>
       <label className="admissions-checkbox"><input type="checkbox" name="annual" disabled={busy} />
         Annual renewal · remove members missing from this roster after confirmation</label>
-      <label>Upload completed Excel sheet<input name="file" type="file" accept=".xlsx" disabled={busy} required /></label>
-      <button className="button primary" disabled={busy}>Preview import</button>
+      <div className="admissions-actions">
+        <button className="button primary" disabled={busy}>Preview import</button>
+      </div>
     </form>
     <ErrorNote message={error} />
     {result && <p role="status">{result}</p>}
-    {preview && <div className="panel stack">
-      <h3>Review changes</h3>
+    {preview && <div className="panel admissions-card">
+      <div className="admissions-card-head">
+        <h3>Review changes</h3>
+        <span className="pill">{preview.changes.length} changes</span>
+      </div>
       {preview.changes.map(item => <p key={item.email}>{item.action} · {item.name} ({item.email})</p>)}
       {preview.errors.map(item => <ErrorNote key={item.row} message={'Row ' + item.row + ' · ' + item.message} />)}
       {!!preview.omitted && <p>{preview.omitted} active members are missing. {preview.annual
         ? 'Check the removal list before confirming.'
         : 'Only members explicitly marked Removed will be removed.'}</p>}
-      {preview.previewId && <button className="button primary" disabled={busy} onClick={() => run(async () => {
-        const applied = await api('/admissions/import/confirm', 'POST', { previewId: preview.previewId, confirm: true });
-        setResult(applied.changed + ' memberships updated from ' + applied.rows + ' rows.');
-        setPreview(null);
-        reload();
-      })}>Confirm import</button>}
+      {preview.previewId && <div className="admissions-actions">
+        <button className="button primary" disabled={busy} onClick={() => run(async () => {
+          const applied = await api('/admissions/import/confirm', 'POST', { previewId: preview.previewId, confirm: true });
+          setResult(applied.changed + ' memberships updated from ' + applied.rows + ' rows.');
+          setPreview(null);
+          reload();
+        })}>Confirm import</button>
+      </div>}
     </div>}
   </Section>;
 }

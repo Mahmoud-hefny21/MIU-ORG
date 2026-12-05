@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CalendarDays, CheckCircle2, ClipboardList, Layers, Users } from 'lucide-react';
 import { membershipRoleLabels } from './admissions-components.jsx';
 import { ErrorNote, LoadingScreen, Section, useData } from './components.jsx';
 import { date, downloadExcel } from './api.js';
@@ -157,80 +158,106 @@ export default function AdmissionsScheduling({ data, submit, busy, oversight = f
       <div className="admissions-actions"><button type="button" className="button secondary" onClick={scheduling.reload}>Retry schedule</button></div>
     </div>}
     {scope ? <>
+      <dl className="leader-kpi-grid" aria-label="Schedule summary">
+        <div className="panel leader-kpi-card is-blush">
+          <span className="leader-kpi-icon" aria-hidden="true"><Users size={20} /></span>
+          <div><dd>{members.length}</dd><dt>Active Members</dt></div>
+        </div>
+        <div className="panel leader-kpi-card is-ok">
+          <span className="leader-kpi-icon" aria-hidden="true"><CheckCircle2 size={20} /></span>
+          <div><dd>{(schedule?.draft ?? []).length}</dd><dt>Assigned Today</dt></div>
+        </div>
+        <div className="panel leader-kpi-card">
+          <span className="leader-kpi-icon" aria-hidden="true"><ClipboardList size={20} /></span>
+          <div><dd>{tasks.length}</dd><dt>Task Types</dt></div>
+        </div>
+        <div className="panel leader-kpi-card">
+          <span className="leader-kpi-icon" aria-hidden="true"><Layers size={20} /></span>
+          <div><dd>{batches.length}</dd><dt>Shift Batches</dt></div>
+        </div>
+      </dl>
       <TaskBuilder key={[scope.teamId, scope.seasonId, work.day].join(':')} scope={scope} setup={setup} canPublish={work.day <= work.today}
         day={work.day} members={members} tasks={tasks} schedule={schedule} expected={expected ?? []} submit={save} busy={busy} />
       {published.length > 0 && <details className="panel stack">
-        <summary>Published tasks</summary>
+        <summary>Published tasks ({published.reduce((sum, s) => sum + s.published.length, 0)})</summary>
         {publishedTasks}
       </details>}
-      <details className="panel stack">
-        <summary>Batches</summary>
-        <label>Batch<select value={batchId} onChange={event => setBatchId(event.target.value)}>
-          <option value="">New batch</option>
-          {batches.map(item => <option key={item.id} value={item.id}>{item.name} · {item.start} to {item.end}</option>)}
-        </select></label>
-        <BatchForm key={(batch?.id ?? scope.teamId + scope.seasonId) + ':' + (batch?.revision ?? 0)}
-          scope={scope} batch={batch} members={members} submit={save} busy={busy} />
-      </details>
-      <details className="panel stack">
-        <summary>Task definitions</summary>
-        <form className="panel stack" onSubmit={event => {
-          event.preventDefault();
-          save('/admissions/tasks', 'POST', { ...scope, ...Object.fromEntries(new FormData(event.currentTarget)) });
-        }}>
-          <label>Task name<input name="name" required maxLength={100} /></label>
-          <label>Operational tool<select name="capability"><option value="">None</option>
-            {capabilities.map(key => <option key={key} value={key}>{capabilityNames[key] ?? key.slice(5)}</option>)}
+      <div className="admissions-grid-2">
+        <details className="panel stack">
+          <summary>Shift batches ({batches.length})</summary>
+          <label>Batch<select value={batchId} onChange={event => setBatchId(event.target.value)}>
+            <option value="">New batch</option>
+            {batches.map(item => <option key={item.id} value={item.id}>{item.name} · {item.start} to {item.end}</option>)}
           </select></label>
-          <button className="button" disabled={busy}>Add task</button>
-        </form>
-      </details>
+          <BatchForm key={(batch?.id ?? scope.teamId + scope.seasonId) + ':' + (batch?.revision ?? 0)}
+            scope={scope} batch={batch} members={members} submit={save} busy={busy} />
+        </details>
+        <details className="panel stack">
+          <summary>Task definitions ({tasks.length})</summary>
+          <form className="panel stack" onSubmit={event => {
+            event.preventDefault();
+            save('/admissions/tasks', 'POST', { ...scope, ...Object.fromEntries(new FormData(event.currentTarget)) });
+          }}>
+            <label>Task name<input name="name" placeholder="e.g. Outside Gate Check-In" required maxLength={100} /></label>
+            <label>Operational tool<select name="capability"><option value="">None</option>
+              {capabilities.map(key => <option key={key} value={key}>{capabilityNames[key] ?? key.slice(5)}</option>)}
+            </select></label>
+            <button className="button primary" disabled={busy}>Add task</button>
+          </form>
+        </details>
+      </div>
       {attendance && <details className="panel stack"><summary>My attendance</summary>{attendance}</details>}
       <details className="panel stack">
-        <summary>Attendance and coverage</summary>
-        {!oversight && <button className="button" disabled={busy} onClick={() => save('/admissions/attendance/self', 'POST', scope)}>Mark my attendance today</button>}
+        <summary>Attendance, coverage &amp; export</summary>
+        {!oversight && <div className="admissions-actions">
+          <button className="button primary" disabled={busy} onClick={() => save('/admissions/attendance/self', 'POST', scope)}>
+            <CalendarDays size={16} aria-hidden="true" /> Mark my attendance today
+          </button>
+        </div>}
         {work.corrections.filter(item => matches(item, scope) && item.status === 'pending').map(item => <div className="panel stack" key={item.id}>
           <strong>{memberNames.get(item.memberId)} · {item.day}</strong><span>{item.reason}</span>
-          {item.supporting && <p>{item.supporting}</p>}
-          <div className="admissions-actions">{['approved', 'rejected'].map(status => <button className="button" disabled={busy} key={status}
+          {item.supporting && <p className="muted">{item.supporting}</p>}
+          <div className="admissions-actions">{['approved', 'rejected'].map(status => <button className={status === 'approved' ? 'button primary' : 'button secondary'} disabled={busy} key={status}
             onClick={() => save('/admissions/corrections/review', 'POST', { id: item.id, status })}>{status === 'approved' ? 'Approve' : 'Reject'}</button>)}</div>
         </div>)}
-        {members.length > 0 && <form className="panel stack" onSubmit={event => {
-          event.preventDefault();
-          const input = Object.fromEntries(new FormData(event.currentTarget));
-          save('/admissions/coverage', 'POST', { ...scope, ...input, active: input.active === 'true' });
-        }}>
-          <h3>Temporary coverage today</h3>
-          <label>Member<select name="memberId">{members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-          <label>Tool<select name="capability">{capabilities.map(key => <option key={key} value={key}>{capabilityNames[key] ?? key.slice(5)}</option>)}</select></label>
-          <label>Access<select name="active"><option value="true">Grant</option><option value="false">Revoke coverage</option></select></label>
-          <button className="button" disabled={busy}>Save coverage</button>
-        </form>}
-        {reportScope && <form className="panel stack" onSubmit={async event => {
-          event.preventDefault();
-          setExportError('');
-          const query = new URLSearchParams({ ...reportScope, ...Object.fromEntries(new FormData(event.currentTarget)) });
-          try { await downloadExcel('/admissions/attendance.xlsx?' + query); }
-          catch (error) { setExportError(error.message); }
-        }}>
-          <h3>Export attendance</h3>
-          <label>Roster for report<select value={reportScope.teamId + ':' + reportScope.seasonId} onChange={event => setReportKey(event.target.value)}>
-            {reportScopes.map(item => <option key={item.teamId + ':' + item.seasonId} value={item.teamId + ':' + item.seasonId}>
-              {data.teams.find(team => team.id === item.teamId)?.name} / {data.seasons.find(season => season.id === item.seasonId)?.name}
-            </option>)}
-          </select></label>
-          <div className="admissions-fields">
-            <label>From<input name="from" type="date" /></label>
-            <label>To<input name="to" type="date" /></label>
-            <label>Batch<select name="batch"><option value="">All</option>{work.batches.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label>Member<select name="member"><option value="">All</option>{data.memberships.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label>Role<select name="role"><option value="">All</option>{Object.entries(membershipRoleLabels).map(([role, label]) => <option key={role} value={role}>{label}</option>)}</select></label>
-            <label>Task<select name="task"><option value="">All</option>{work.tasks.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-            <label>Event<select name="event"><option value="">All</option>{work.events.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          </div>
-          <ErrorNote message={exportError} />
-          <div className="admissions-actions"><button className="button primary">Download Excel</button></div>
-        </form>}
+        <div className="admissions-grid-2">
+          {members.length > 0 && <form className="panel stack" onSubmit={event => {
+            event.preventDefault();
+            const input = Object.fromEntries(new FormData(event.currentTarget));
+            save('/admissions/coverage', 'POST', { ...scope, ...input, active: input.active === 'true' });
+          }}>
+            <h3>Temporary coverage today</h3>
+            <label>Member<select name="memberId">{members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
+            <label>Tool<select name="capability">{capabilities.map(key => <option key={key} value={key}>{capabilityNames[key] ?? key.slice(5)}</option>)}</select></label>
+            <label>Access<select name="active"><option value="true">Grant</option><option value="false">Revoke coverage</option></select></label>
+            <button className="button primary" disabled={busy}>Save coverage</button>
+          </form>}
+          {reportScope && <form className="panel stack" onSubmit={async event => {
+            event.preventDefault();
+            setExportError('');
+            const query = new URLSearchParams({ ...reportScope, ...Object.fromEntries(new FormData(event.currentTarget)) });
+            try { await downloadExcel('/admissions/attendance.xlsx?' + query); }
+            catch (error) { setExportError(error.message); }
+          }}>
+            <h3>Export attendance</h3>
+            <label>Roster for report<select value={reportScope.teamId + ':' + reportScope.seasonId} onChange={event => setReportKey(event.target.value)}>
+              {reportScopes.map(item => <option key={item.teamId + ':' + item.seasonId} value={item.teamId + ':' + item.seasonId}>
+                {data.teams.find(team => team.id === item.teamId)?.name} / {data.seasons.find(season => season.id === item.seasonId)?.name}
+              </option>)}
+            </select></label>
+            <div className="admissions-fields">
+              <label>From<input name="from" type="date" /></label>
+              <label>To<input name="to" type="date" /></label>
+              <label>Batch<select name="batch"><option value="">All</option>{work.batches.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Member<select name="member"><option value="">All</option>{data.memberships.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Role<select name="role"><option value="">All</option>{Object.entries(membershipRoleLabels).map(([role, label]) => <option key={role} value={role}>{label}</option>)}</select></label>
+              <label>Task<select name="task"><option value="">All</option>{work.tasks.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Event<select name="event"><option value="">All</option>{work.events.filter(item => matches(item, reportScope)).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            </div>
+            <ErrorNote message={exportError} />
+            <div className="admissions-actions"><button className="button primary">Download Excel</button></div>
+          </form>}
+        </div>
       </details>
     </> : oversight ? <p className="panel muted">Create a team under Teams &amp; membership to start assigning tasks.</p> : <>
       <Section title="Published tasks">

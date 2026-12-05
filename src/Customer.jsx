@@ -3,8 +3,29 @@ import { ArrowLeft, Check, ChevronDown, ChevronRight, Clock3, Download, Headphon
 import { api, date, reservationRequestId, windowLabel } from './api.js';
 import { CampusPhoto, ErrorNote, Hours, LoadingScreen, Metrics, Section, serviceIcons, serviceNames, useData } from './components.jsx';
 
-export function Services({ previewRole }) {
-  const { data, error, reload } = useData(previewRole ? '/admin/customer-services/' + previewRole : '/services');
+export function customerServicesPath(workspaceRole) {
+  return workspaceRole ? '/admin/customer-services/' + workspaceRole : '/services';
+}
+
+function customerTicketsPath(workspaceRole) {
+  return workspaceRole ? '/admin/customer-tickets/' + workspaceRole : '/tickets';
+}
+
+export function customerServicesLink(workspaceRole) {
+  return workspaceRole ? '/staff/' + workspaceRole + '?view=services' : '/services';
+}
+
+export function customerTicketsLink(workspaceRole, id) {
+  if (!workspaceRole) return id ? '/tickets/' + id : '/tickets';
+  return '/staff/' + workspaceRole + '?view=tickets' + (id ? '&ticket=' + encodeURIComponent(id) : '');
+}
+
+function serviceLink(id, workspaceRole) {
+  return workspaceRole ? '/staff/' + workspaceRole + '?service=' + encodeURIComponent(id) : '/services/' + id;
+}
+
+export function Services({ workspaceRole }) {
+  const { data, error, reload } = useData(customerServicesPath(workspaceRole));
   return <div className="workspace service-detail-page">
     <header className="panel service-hub-head">
       <CampusPhoto caption={false} />
@@ -12,8 +33,8 @@ export function Services({ previewRole }) {
         <div className="service-hub-title">
           <span className="icon-box"><QrCode size={22} /></span>
           <div>
-            <h1>{previewRole ? (previewRole === 'student' ? 'Student services' : 'Applicant services') : 'Select Service'}</h1>
-            <p className="intro">{previewRole ? 'Admin preview · View the services available to this role.' : 'Choose an eligible MIU service to view its live queue and reserve an arrival window.'}</p>
+            <h1>{workspaceRole ? (workspaceRole === 'student' ? 'Student services' : 'Applicant services') : 'Select Service'}</h1>
+            <p className="intro">Choose an eligible MIU service to view its live queue and reserve an arrival window.</p>
           </div>
         </div>
         <div className="hero-meta service-hub-meta">
@@ -25,21 +46,10 @@ export function Services({ previewRole }) {
     <Section title="Available services"><ErrorNote message={error} />
       {error && <button className="text-button" onClick={reload}>Retry loading services</button>}
       {!data && !error && <LoadingScreen label="Loading your page…" />}
-      {previewRole && data?.length === 0 && <p>No services available for this role.</p>}
+      {workspaceRole && data?.length === 0 && <p>No services available for this role.</p>}
       <div className="service-list">{data?.map(service => {
         const Icon = serviceIcons[service.id] ?? Ticket;
-        if (previewRole) return <details className="panel stack" key={service.id}>
-          <summary className="account-card">
-            <span className="icon-box"><Icon aria-hidden="true" /></span>
-            <span><strong>{service.name}</strong></span>
-            <ChevronRight size={18} aria-hidden="true" />
-          </summary>
-          {service.description && <p>{service.description}</p>}
-          {service.location && <p><MapPin size={16} aria-hidden="true" /> {service.location}</p>}
-          {service.instructions && <p>{service.instructions}</p>}
-          {service.mode === 'online' && service.onlineUrl && <a href={service.onlineUrl}>Open online service</a>}
-        </details>;
-        return <a className="account-card" key={service.id} href={'/services/' + service.id}>
+        return <a className="account-card" key={service.id} data-service={service.id} href={serviceLink(service.id, workspaceRole)}>
           <span className="icon-box"><Icon /></span><span><strong>{service.name}</strong><small>{service.description}</small></span><ChevronRight size={18} />
         </a>;
       })}</div>
@@ -138,12 +148,6 @@ function TimeSlotPicker({ slots, value, disabled, onChange }) {
   );
 }
 
-const serviceHints = {
-  registrar: 'Bring your required registration documents. Room is assigned by educational system.',
-  finance: 'Finance Office operates as a separate queue from Registrar.',
-  advising: 'For invited MIU students attending with a parent or guardian.',
-};
-
 const cairoClock = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Cairo',
   year: 'numeric',
@@ -164,9 +168,9 @@ function currentCairoClock() {
 
 const slotMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 
-export function Booking({ service, showBooking }) {
+export function Booking({ service, showBooking, workspaceRole }) {
   const physical = !['online', 'unavailable'].includes(service.mode);
-  const { data, error, reload } = useData(physical ? '/services/' + service.id : null, 10000);
+  const { data, error, reload } = useData(physical ? customerServicesPath(workspaceRole) + '/' + service.id : null, 10000);
   const [nowClock, setNowClock] = useState(currentCairoClock);
   const [education, setEducation] = useState('');
   const [selection, setSelection] = useState(null);
@@ -203,8 +207,8 @@ export function Booking({ service, showBooking }) {
     setBusy(true);
     setNotice('');
     try {
-      const ticket = await api('/services/' + service.id + '/reservations', 'POST', reservation);
-      window.location.assign('/tickets/' + ticket.id);
+      const ticket = await api(customerServicesPath(workspaceRole) + '/' + service.id + '/reservations', 'POST', reservation);
+      window.location.assign(customerTicketsLink(workspaceRole, ticket.id));
     } catch (error) {
       if (error.status >= 400 && error.status < 500) setPendingReservation(null);
       setNotice(error.message);
@@ -213,7 +217,7 @@ export function Booking({ service, showBooking }) {
   }
 
   return <div className="workspace service-detail-page">
-    <a className="text-button back" href="/services"><ArrowLeft size={17} /> Services</a>
+    <a className="text-button back" href={customerServicesLink(workspaceRole)}><ArrowLeft size={17} /> Services</a>
     <header className="panel service-hub-head">
       <CampusPhoto caption={false} />
       <div className="service-hub-body">
@@ -298,14 +302,8 @@ export function Booking({ service, showBooking }) {
           </div>
           {data.rooms && <div className="booking-field">
             <label htmlFor="education-select" className="booking-field-label">Educational system</label>
-            <select
-              id="education-select"
-              className={'booking-select' + (!education ? ' is-placeholder' : '')}
-              required
-              disabled={Boolean(pendingReservation)}
-              value={education}
-              onChange={event => setEducation(event.target.value)}
-            >
+            <select id="education-select" className={'booking-select' + (!education ? ' is-placeholder' : '')}
+              required disabled={Boolean(pendingReservation)} value={education} onChange={event => setEducation(event.target.value)}>
               <option value="">Select your educational system</option>
               {Object.keys(data.rooms).map(value => <option key={value}>{value}</option>)}
             </select>
@@ -314,7 +312,7 @@ export function Booking({ service, showBooking }) {
             <label>Faculty<input name="faculty" maxLength={100} /></label>
             <label>Major<input name="major" maxLength={100} /></label>
           </div>}
-          {data.rooms && education && (
+          {data.rooms && education && !service.routed && (
             <p className="pill"><MapPin size={15} /> Assigned room: {data.rooms[education]}</p>
           )}
           {bookingState?.status === 'rebook_missed' && (
@@ -325,7 +323,7 @@ export function Booking({ service, showBooking }) {
           {blockedForDay && (
             <div className="booking-blocked-box" role="status">
               <p>{bookingState.reason}</p>
-              <a className="button secondary" href={'/tickets/' + bookingState.ticketId}><Ticket size={16} /> View ticket {bookingState.label}</a>
+              <a className="button secondary" href={customerTicketsLink(workspaceRole, bookingState.ticketId)}><Ticket size={16} /> View ticket {bookingState.label}</a>
             </div>
           )}
           <TimeSlotPicker
@@ -338,6 +336,7 @@ export function Booking({ service, showBooking }) {
             }}
           />
           <ErrorNote message={notice} />
+          {workspaceRole && <p className="muted">This reservation will be made in your name using your Admin account.</p>}
           {pendingReservation ? (
             <button className="button primary booking-submit-btn" disabled={busy}>{busy ? 'Confirming…' : 'Retry confirmation'}</button>
           ) : (
@@ -353,8 +352,8 @@ export function Booking({ service, showBooking }) {
 
 const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now serving', skipped: 'Waiting to return', completed: 'Completed', replaced: 'Replaced' };
 const checkInClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
-export function Tickets({ focused }) {
-  const { data, error } = useData('/tickets', 10000);
+export function Tickets({ focused, workspaceRole }) {
+  const { data, error } = useData(customerTicketsPath(workspaceRole), 10000);
   const [past, setPast] = useState(false);
   const active = focused ? data?.find(ticket => ticket.id === focused) : null;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
@@ -364,7 +363,7 @@ export function Tickets({ focused }) {
   const visibleTickets = data?.filter(ticket => isPastTicket(ticket) === past);
 
   return <div className="workspace service-detail-page">
-    {focused && <a className="text-button back" href="/tickets"><ArrowLeft size={17} /> My tickets</a>}
+    {focused && <a className="text-button back" href={customerTicketsLink(workspaceRole)}><ArrowLeft size={17} /> My tickets</a>}
     <header className="panel service-hub-head">
       <CampusPhoto caption={false} />
       <div className="service-hub-body">
@@ -389,8 +388,8 @@ export function Tickets({ focused }) {
       </div>
     </header>
     <ErrorNote message={error} />
-    {data && focused && !active && <p className="error" role="alert">Ticket unavailable. <a href="/tickets">View my tickets</a></p>}
-    {data?.length === 0 && !focused && <div className="panel empty"><Ticket size={28} /><h2>No reservations yet</h2><p className="muted">Reserve an arrival window to receive your digital MIU QR ticket.</p><a className="button primary" href="/services">Browse services</a></div>}
+    {data && focused && !active && <p className="error" role="alert">Ticket unavailable. <a href={customerTicketsLink(workspaceRole)}>View my tickets</a></p>}
+    {data?.length === 0 && !focused && <div className="panel empty"><Ticket size={28} /><h2>No reservations yet</h2><p className="muted">Reserve an arrival window to receive your digital MIU QR ticket.</p><a className="button primary" href={customerServicesLink(workspaceRole)}>Browse services</a></div>}
     {!focused && data?.length > 0 && <>
       <div className="ticket-tabs" aria-label="Ticket filter">
         <button type="button" aria-pressed={!past} onClick={() => setPast(false)}>Upcoming ({upcomingCount})</button>
@@ -399,7 +398,7 @@ export function Tickets({ focused }) {
       {visibleTickets.length === 0 && <div className="panel empty"><p className="muted">No {past ? 'past' : 'upcoming'} tickets.</p></div>}
       <div className="account-grid ticket-list">
         {visibleTickets.map(ticket => (
-          <a className={`account-card ticket-summary-card is-${ticket.status}`} key={ticket.id} href={'/tickets/' + ticket.id}>
+          <a className={`account-card ticket-summary-card is-${ticket.status}`} key={ticket.id} href={customerTicketsLink(workspaceRole, ticket.id)}>
             <div className="ticket-card-top">
               <strong className="ticket-card-code">{ticket.label}</strong>
               <span className="pill">{statuses[ticket.status]}</span>
@@ -457,16 +456,16 @@ export function Tickets({ focused }) {
   </div>;
 }
 
-export function CustomerHome({ campusImage }) {
-  const { data: tickets, error: ticketError } = useData('/tickets', 10000);
-  const { data: services, error: serviceError } = useData('/services');
+export function CustomerHome({ campusImage, workspaceRole }) {
+  const { data: tickets, error: ticketError } = useData(customerTicketsPath(workspaceRole), 10000);
+  const { data: services, error: serviceError } = useData(customerServicesPath(workspaceRole));
   const reservationList = useRef(null);
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
   const active = (tickets || []).filter(ticket => ticket.status !== 'completed' && ticket.status !== 'replaced' && ticket.day >= today)
     .sort((a, b) => Number(b.status === 'called') - Number(a.status === 'called') ||
       (a.day + a.start).localeCompare(b.day + b.start));
   return <div className="workspace customer-home">
-    {(!tickets || !services) && !ticketError && !serviceError && <LoadingScreen label="Loading your page…" />}
+    {(!services || !tickets) && !ticketError && !serviceError && <LoadingScreen label="Loading your page…" />}
     <section className="customer-banner">
       <CampusPhoto url={campusImage} caption={false} />
       <div className="customer-banner-copy">
@@ -479,6 +478,7 @@ export function CustomerHome({ campusImage }) {
         </div>
       </div>
     </section>
+    {workspaceRole && <p className="muted">{workspaceRole === 'student' ? 'Student' : 'Applicant'} services</p>}
     <ErrorNote message={ticketError || serviceError} />
     {active.length > 0 && <section className="next-service" aria-labelledby="next-service-title">
       <div className="next-heading">
@@ -501,14 +501,14 @@ export function CustomerHome({ campusImage }) {
               {ticket.status !== 'called' && <span>Est. wait {ticket.estimatedMinutes} min</span>}
             </p>
           </div>
-          <a className="button secondary" href={'/tickets/' + ticket.id}>View ticket <ChevronRight size={15} /></a>
+          <a className="button secondary" href={customerTicketsLink(workspaceRole, ticket.id)}>View ticket <ChevronRight size={15} /></a>
         </article>)}
       </div>
     </section>}
     <Section title="Quick Services">
       <div className="quick-services">{services?.map(service => {
         const Icon = serviceIcons[service.id] ?? Ticket;
-        return <a className="panel" href={'/services/' + service.id} key={service.id}><span className="icon-box"><Icon /></span>{service.name}</a>;
+        return <a className="panel" data-service={service.id} href={serviceLink(service.id, workspaceRole)} key={service.id}><span className="icon-box"><Icon /></span>{service.name}</a>;
       })}</div>
     </Section>
     <a className="help-card" href="/help">

@@ -125,22 +125,53 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   api.get('/services', async (req, res) => {
     res.json(eligibleServices(await req.queueStore.read(), customerRole(req.user.role)));
   });
-  api.get('/admin/customer-services/:role', requireRole('admin'), async (req, res) => {
-    requireCondition(['student', 'applicant'].includes(req.params.role), 'Workspace unavailable.', 404);
-    res.json(eligibleServices(await req.queueStore.read(), req.params.role));
+  const serviceAvailability = (state, key, user) => {
+    const now = queueClock();
+    return { day: now.day, settings: state.settings[key] ?? defaultSettings, slots: availability(state, key, now),
+      bookingDays: bookingDays(now).map(day => ({
+        day: day.day,
+        slots: availability(state, key, day),
+        ...(user && { bookingState: dayBookingState(state, user, key, day.day, now) }),
+      })),
+      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day) };
+  };
+  function customerWorkspaceRole(req) {
+    const { role } = req.params;
+    requireCondition(['student', 'applicant'].includes(role), 'Workspace unavailable.', 404);
+    return role;
+  }
+  function workspaceServiceKey(req, state, role) {
+    const key = serviceKey(req, state);
+    requireCondition(getService(state, key).role === role, 'Service unavailable in this workspace.', 404);
+    return key;
+  }
+  api.get('/admin/customer-services/:role{/:service}', requireRole('admin'), async (req, res) => {
+    const role = customerWorkspaceRole(req);
+    const state = await req.queueStore.read();
+    if (!req.params.service) return res.json(eligibleServices(state, role));
+    res.json(serviceAvailability(state, workspaceServiceKey(req, state, role), req.user));
+  });
+  api.post('/admin/customer-services/:role/:service/reservations', requireRole('admin'), async (req, res) => {
+    const role = customerWorkspaceRole(req);
+    const ticket = await req.queueStore.change(state => {
+      const key = workspaceServiceKey(req, state, role);
+      const reservation = reserve(state, { ...req.user, role }, key, req.body, queueClock());
+      reservation.bookingAudience ??= role;
+      return reservation;
+    });
+    res.status(201).json({ id: ticket.id });
+  });
+  api.get('/admin/customer-tickets/:role', requireRole('admin'), async (req, res) => {
+    const role = customerWorkspaceRole(req);
+    const state = await req.queueStore.read();
+    res.json(state.tickets.filter(ticket => ticket.accountId === req.user.id && ticket.bookingAudience === role)
+      .reverse().map(ticket => serializeTicket(state, ticket)));
   });
   api.get('/services/:service', async (req, res) => {
     const state = await req.queueStore.read();
     const key = serviceKey(req, state);
     requireCondition(getService(state, key).role === customerRole(req.user.role), 'Service unavailable for this account.', 403);
-    const now = queueClock();
-    res.json({ day: now.day, settings: state.settings[key] ?? defaultSettings, slots: availability(state, key, now),
-      bookingDays: bookingDays(now).map(day => ({
-        day: day.day,
-        slots: availability(state, key, day),
-        bookingState: dayBookingState(state, req.user, key, day.day, now),
-      })),
-      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day) });
+    res.json(serviceAvailability(state, key, req.user));
   });
   api.post('/services/:service/reservations', async (req, res) => {
     const ticket = await req.queueStore.change(state => reserve(state, req.user, serviceKey(req, state), req.body, queueClock()));
