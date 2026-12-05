@@ -12,6 +12,7 @@ import { defaultSettings, getService, serviceCatalog } from './service-catalog.j
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
+import { brandImageUrl } from './media.js';
 import { mountOperations } from './operations.js';
 import { availability, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms } from './queue.js';
 
@@ -191,6 +192,11 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   mountOperations(api, { queueClock, requireRole, push, deliverNotices });
   api.use((req, res) => res.status(404).json({ error: 'Endpoint not found.' }));
   const clientDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
+  app.get('/brand/:filename', (req, res, next) => {
+    const url = brandImageUrl(env, req.params.filename);
+    if (!url) return next();
+    res.redirect(url);
+  });
   app.use(express.static(clientDirectory));
   app.get(['/home', '/help', '/profile', '/admissions', '/sign-in{/:panel}', '/services{/:service}{/book}', '/tickets{/:id}', '/staff{/:view}'], (req, res) => {
     res.sendFile('index.html', { root: clientDirectory });

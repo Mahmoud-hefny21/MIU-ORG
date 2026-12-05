@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Activity, Bookmark, CalendarDays, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, Users, X } from 'lucide-react';
+import { AlertTriangle, Bookmark, CalendarDays, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, RefreshCw, SearchX, WifiOff, X } from 'lucide-react';
 import { api, downloadExcel } from './api.js';
 import { subscribeSavedToasts } from './toast.js';
 
@@ -195,13 +195,6 @@ export function DashboardHeading({ title, icon: Icon, subtitle = '', children, l
     </header>
   );
 }
-export function Metrics({ status }) {
-  return <div className="metrics">
-    <div><Users /><span>People ahead</span><strong>{status.peopleAhead}</strong></div>
-    <div><Clock3 /><span>Estimated wait</span><strong>{status.estimatedMinutes} min</strong></div>
-    <div><Activity /><span>Now serving</span><strong>{status.nowServing || '—'}</strong></div>
-  </div>;
-}
 const localCampusImage = '/brand/miu-campus-wide.png';
 
 export function CampusPhoto({ url, caption = true }) {
@@ -225,6 +218,57 @@ export function LoadingScreen({ title = 'MIU Smart Queue', label = 'Loading your
           <strong className="loading-title">{title}</strong>
           <p className="loading-label">{label}</p>
         </div>
+      </div>
+    </div>
+  );
+}
+
+const errorIcons = {
+  offline: WifiOff,
+  not_found: SearchX,
+  error: AlertTriangle,
+};
+
+export function ErrorScreen({
+  eyebrow = 'MIU Smart Queue',
+  title = 'Something went wrong',
+  message = 'This page could not be displayed. Please try again.',
+  variant = 'error',
+  actionLabel,
+  onAction,
+  secondaryLabel,
+  secondaryHref,
+  compact = false,
+}) {
+  const BadgeIcon = errorIcons[variant] ?? AlertTriangle;
+  return (
+    <div className={compact ? 'error-screen is-compact' : 'error-screen'} role="alert">
+      <div className="error-card">
+        <div className="error-orbit" aria-hidden="true">
+          <span className="error-ring" />
+          <img className="loading-logo loading-logo-light" src="/brand/miu-logo-color.webp" alt="" />
+          <img className="loading-logo loading-logo-dark" src="/brand/miu-logo-white.png" alt="" />
+          <span className="error-badge"><BadgeIcon size={16} /></span>
+        </div>
+        <div className="error-copy">
+          <span className="error-eyebrow">{eyebrow}</span>
+          <h2 className="error-title">{title}</h2>
+          {message && <p className="error-message">{message}</p>}
+        </div>
+        {(onAction || secondaryHref) && (
+          <div className="error-actions">
+            {onAction && (
+              <button type="button" className="button primary" onClick={onAction}>
+                <RefreshCw size={16} aria-hidden="true" /> {actionLabel || 'Try again'}
+              </button>
+            )}
+            {secondaryHref && (
+              <a className={onAction ? 'button secondary' : 'button primary'} href={secondaryHref}>
+                {secondaryLabel || 'Go home'}
+              </a>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

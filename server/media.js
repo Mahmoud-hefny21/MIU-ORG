@@ -16,3 +16,15 @@
   return 'https://res.cloudinary.com/' + cloudName + '/image/upload/f_auto,q_auto,w_1440/v1/' +
     segments.map(encodeURIComponent).join('/');
 }
+
+const defaultBrandCloud = "dksecydgj";
+const brandAssets = new Set([
+  'miu-campus-wide.png', 'miu-campus.jpg', 'miu-logo-color.webp', 'miu-logo-white.png',
+  'miu-mark-192.png', 'miu-mark-512.png', 'miu-pwa-logo-192.png', 'miu-pwa-logo-512.png',
+]);
+
+export function brandImageUrl(env, filename) {
+  const cloudName = env.CLOUDINARY_CLOUD_NAME?.trim() || defaultBrandCloud;
+  if (!cloudName || !/^[a-z0-9_-]+$/i.test(cloudName) || !brandAssets.has(filename)) return null;
+  return 'https://res.cloudinary.com/' + cloudName + '/image/upload/miu-smart-queue/brand/' + filename;
+}

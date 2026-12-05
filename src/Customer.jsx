@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronRight, Clock3, Download, Headphones, MapPin, QrCode, Ticket, Users } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronRight, Clock3, Download, Headphones, MapPin, QrCode, Ticket } from 'lucide-react';
 import { api, date, reservationRequestId, windowLabel } from './api.js';
-import { CampusPhoto, ErrorNote, Hours, LoadingScreen, Metrics, Section, serviceIcons, serviceNames, useData } from './components.jsx';
+import { CampusPhoto, ErrorNote, ErrorScreen, Hours, LoadingScreen, Section, serviceIcons, serviceNames, useData } from './components.jsx';
 
 export function customerServicesPath(workspaceRole) {
   return workspaceRole ? '/admin/customer-services/' + workspaceRole : '/services';
@@ -388,7 +388,16 @@ export function Tickets({ focused, workspaceRole }) {
       </div>
     </header>
     <ErrorNote message={error} />
-    {data && focused && !active && <p className="error" role="alert">Ticket unavailable. <a href={customerTicketsLink(workspaceRole)}>View my tickets</a></p>}
+    {data && focused && !active && (
+      <ErrorScreen
+        compact
+        variant="not_found"
+        title="Ticket unavailable"
+        message="This ticket could not be found or is no longer available."
+        secondaryLabel="View my tickets"
+        secondaryHref={customerTicketsLink(workspaceRole)}
+      />
+    )}
     {data?.length === 0 && !focused && <div className="panel empty"><Ticket size={28} /><h2>No reservations yet</h2><p className="muted">Reserve an arrival window to receive your digital MIU QR ticket.</p><a className="button primary" href={customerServicesLink(workspaceRole)}>Browse services</a></div>}
     {!focused && data?.length > 0 && <>
       <div className="ticket-tabs" aria-label="Ticket filter">

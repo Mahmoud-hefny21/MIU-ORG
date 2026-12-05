@@ -1,11 +1,19 @@
 import { createApp } from '../server/index.js';
 import { forwardApi } from '../server/upstream.js';
 import { clientConfig } from '../server/client-config.js';
+import { brandImageUrl } from '../server/media.js';
 
 let application;
 
 export default async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  const filename = url.searchParams.get('__brand');
+  if (filename !== null && ['GET', 'HEAD'].includes(req.method)) {
+    const image = brandImageUrl(process.env, filename);
+    res.statusCode = image ? 302 : 404;
+    if (image) res.setHeader('Location', image);
+    return res.end();
+  }
   const path = url.searchParams.get('__queue_path');
   if (path !== null) {
     url.searchParams.delete('__queue_path');

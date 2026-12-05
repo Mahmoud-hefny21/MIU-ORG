@@ -41,15 +41,6 @@
     text-decoration: none;
     transition: background-color var(--ease), color var(--ease), border-color var(--ease), box-shadow var(--ease);
   }
-  .admissions-page-title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px 16px;
-  }
-  .admissions-page-title h1,
-  .admissions-page-title p { margin: 0; }
   .admissions-nav-item svg { width: 18px; height: 18px; flex: none; }
   .admissions-nav-short { display: none; }
   .admissions-nav-item:hover {
@@ -412,34 +403,8 @@
     padding: 12px 4px 4px;
   }
 
-  .leader-actions-grid {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .leader-action-card {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 10px;
-    min-height: 108px;
-    padding: 20px 14px;
-    border-radius: 16px;
-    color: var(--ink);
-    text-align: center;
-    transition: border-color var(--ease), box-shadow var(--ease), transform var(--ease), background-color var(--ease);
-  }
-  .leader-action-card svg { color: var(--brand); }
-  .leader-action-card strong { font-size: .92rem; font-weight: 780; }
-  .leader-action-card:hover {
-    border-color: var(--accent);
-    box-shadow: var(--shadow-hover);
-    transform: translateY(-2px);
-  }
-
   @media (max-width: 900px) {
-    .leader-kpi-grid,
-    .leader-actions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .leader-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .leader-task-row {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 6px 12px;
@@ -602,21 +567,6 @@
     margin-top: 6px;
   }
 
-  .admissions-dashboard-list {
-    display: grid;
-    gap: 10px;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  .admissions-dashboard-list li {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
   .admissions-pills {
     display: flex;
     flex-wrap: wrap;
@@ -661,24 +611,6 @@
   }
   .admissions-directory-card a:hover {
     text-decoration: underline;
-  }
-
-  .admissions-member-card-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px 12px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--line);
-  }
-  .admissions-member-card-head strong {
-    font-size: 1rem;
-    color: var(--ink);
-  }
-  .admissions-member-card-head span {
-    font-size: .84rem;
-    color: var(--muted);
   }
 
   /* ── Task Builder & Drag/Drop Pills ──────────────────────────────── */

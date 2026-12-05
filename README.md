@@ -39,7 +39,7 @@ Set `ONESIGNAL_APP_ID`, `ONESIGNAL_API_KEY`, `ONESIGNAL_ALIAS_SECRET` (32+ rando
 
 ## Cloudinary campus photo
 
-Set `CLOUDINARY_CLOUD_NAME` and `CLOUDINARY_CAMPUS_PUBLIC_ID` to your public uploaded image. Use the complete public ID including any folder prefix. For public image delivery the cloud name is enough. If `CLOUDINARY_URL` is configured instead, the server extracts its cloud name and sends only the public HTTPS image URL to the browser. The welcome page and administration banner fall back to the bundled campus photo.
+The site's `/brand/` image links redirect to Cloudinary on localhost and Vercel. The project uses the images in `miu-smart-queue/brand` from the default MIU cloud, or from `CLOUDINARY_CLOUD_NAME` when set. To override the campus photo, set `CLOUDINARY_CAMPUS_PUBLIC_ID` to its full public ID, including its folder. Public image delivery requires only the cloud name.
 
 Restart the dev command after editing `.env`. The local development command uses port 5173. The hosted start command uses the configured `PORT`.
 

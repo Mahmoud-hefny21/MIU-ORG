@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
+import { brandImageUrl } from './media.js';
 
-const LOGO_URL = new URL('../public/brand/miu-pwa-logo-192.png', import.meta.url);
 const CANVAS_SIZE = 640;
 
 const COLOR_WHITE = [255, 255, 255, 255];
@@ -13,10 +12,15 @@ const COLOR_SYNC_RED = [176, 30, 48, 255];    // MIU burgundy 12-o'clock orienta
 let cachedLogo = null;
 
 async function loadLogo() {
-  if (!cachedLogo) {
-    const raw = await readFile(LOGO_URL);
-    cachedLogo = PNG.sync.read(raw);
-  }
+  cachedLogo ??= fetch(brandImageUrl(process.env, 'miu-pwa-logo-192.png'), { signal: AbortSignal.timeout(3000) })
+    .then(async response => {
+      if (!response.ok) throw new Error('Logo unavailable');
+      return PNG.sync.read(Buffer.from(await response.arrayBuffer()));
+    })
+    .catch(() => {
+      cachedLogo = null;
+      return null;
+    });
   return cachedLogo;
 }
 
@@ -230,7 +234,7 @@ export async function renderTicketQr(token) {
   const centerCircleRadius = discRadius * 0.285;
   fillCircle(png, cx, cy, centerCircleRadius, COLOR_WHITE);
   const logo = await loadLogo();
-  drawCircularLogo(png, logo, cx, cy, centerCircleRadius - 4);
+  if (logo) drawCircularLogo(png, logo, cx, cy, centerCircleRadius - 4);
 
   return PNG.sync.write(png);
 }

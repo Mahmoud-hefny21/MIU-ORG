@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarDays, CheckCircle2, ChevronRight, ClipboardList, Clock3, Download, MapPin, Radio, ScanLine, Users } from 'lucide-react';
-import { date, downloadExcel } from './api.js';
+import { downloadExcel } from './api.js';
 import { ErrorNote, LoadingScreen, Section, useData } from './components.jsx';
 
 function Counts({ items }) {

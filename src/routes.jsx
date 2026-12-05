@@ -6,7 +6,7 @@ import Advising from './Advising.jsx';
 import Help from './Help.jsx';
 import { Profile } from './Profile.jsx';
 import { SignIn } from './Welcome.jsx';
-import { ErrorNote, LoadingScreen, useData } from './components.jsx';
+import { ErrorScreen, LoadingScreen, useData } from './components.jsx';
 
 const AdmissionsOffice = lazy(() => import('./AdmissionsOffice.jsx'));
 const AdmissionsTeam = lazy(() => import('./AdmissionsTeam.jsx'));
@@ -50,14 +50,24 @@ function Redirect({ to }) {
 }
 
 function ServicePage({ id, showBooking, workspaceRole }) {
-  const { data, error } = useData(customerServicesPath(workspaceRole));
+  const { data, error, reload } = useData(customerServicesPath(workspaceRole));
   const service = data?.find(item => item.id === id);
   if (service?.id === 'advising') return <Advising service={service} showBooking={showBooking} workspaceRole={workspaceRole} />;
   if (service) return <Booking service={service} showBooking={showBooking} workspaceRole={workspaceRole} />;
   return <div className="workspace">
-    <ErrorNote message={error || (data ? 'Service unavailable for this account.' : '')} />
     {!data && !error && <LoadingScreen label="Loading your page…" />}
-    <a className="text-button" href={customerServicesLink(workspaceRole)}>All services</a>
+    {(error || data) && (
+      <ErrorScreen
+        compact
+        variant={error ? 'offline' : 'not_found'}
+        title={error ? 'Could not load service' : 'Service unavailable'}
+        message={error || 'This service is not available for this account.'}
+        actionLabel={error ? 'Try again' : undefined}
+        onAction={error ? reload : undefined}
+        secondaryLabel="All services"
+        secondaryHref={customerServicesLink(workspaceRole)}
+      />
+    )}
   </div>;
 }
 

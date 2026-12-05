@@ -5,7 +5,7 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { api } from './api.js';
 import { getPush } from './integrations.js';
-import { ErrorNote, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
+import { ErrorNote, ErrorScreen, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
 import { customerServicesLink, customerTicketsLink } from './Customer.jsx';
@@ -31,13 +31,14 @@ class PageErrorBoundary extends Component {
   render() {
     if (this.state.error) {
       return (
-        <section className="workspace panel stack" role="alert">
-          <h2>Something went wrong</h2>
-          <ErrorNote message={this.state.error.message || 'This page could not be displayed.'} />
-          <div>
-            <button type="button" className="button primary" onClick={() => window.location.reload()}>Reload page</button>
-          </div>
-        </section>
+        <ErrorScreen
+          title="Something went wrong"
+          message={this.state.error.message || 'This page could not be displayed.'}
+          actionLabel="Reload page"
+          onAction={() => window.location.reload()}
+          secondaryLabel="Go home"
+          secondaryHref="/"
+        />
       );
     }
     return this.props.children;
@@ -209,13 +210,16 @@ function App() {
           { id: 'help', icon: Headphones, label: 'Smart Queue Help', href: '/help', active: route.area === 'help' },
         ]} />
       </nav>}
-      {startupError && <section className="stack" aria-label="Connection problem">
-        <ErrorNote message={startupError} />
-        <button className="button primary" type="button" onClick={() => {
+      {startupError && <ErrorScreen
+        variant="offline"
+        title="Connection problem"
+        message={startupError}
+        actionLabel="Try again"
+        onAction={() => {
           setStartupError('');
           setStartupAttempt(attempt => attempt + 1);
-        }}>Try again</button>
-      </section>}
+        }}
+      />}
       {(ready || route.area === 'help') && <PageErrorBoundary><Page route={route} user={user} config={config} theme={theme} /></PageErrorBoundary>}
       {!ready && !startupError && route.area !== 'help' && <LoadingScreen label="Loading your page…" />}
     </main>

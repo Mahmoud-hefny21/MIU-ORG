@@ -56,8 +56,8 @@ Admissions Office creates teams directly from **Teams & membership**. Team creat
 
 The review used the same fixture roles on Chrome before and after the update. The focus was how quickly each person could find their next action.
 
-| Step | Before and after | Finding and change |
-| --- | --- | --- |
+| Step | Finding and change |
+| --- | --- |
 | 1. Leader assigns tasks | [Before](screenshots/dashboard-review/before/leader-mobile.png) · [After](screenshots/dashboard-review/after/leader-mobile.png) | Search and date inputs took up most of the initial view. The roster now appears sooner, with date and member filters expandable. |
 | 2. Usher opens the day's work | [Before](screenshots/dashboard-review/before/usher-home-mobile.png) · [After](screenshots/dashboard-review/after/usher-home-mobile.png) | Date controls and a duplicated navigation button came before the assignment. The assignment, attendance and authorized next action now share one card. |
 | 3. Outside usher checks in a visitor | [Before](screenshots/dashboard-review/before/outside-mobile.png) · [After](screenshots/dashboard-review/after/outside-mobile.png) | Lookup and check-in competed with each other. The ticket number comes first, followed by confirmation for the matching ticket. QR and walk-in entry remain available. |

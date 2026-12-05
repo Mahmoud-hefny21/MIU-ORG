@@ -324,7 +324,7 @@
   .admin-bar-fill {
     width: 100%;
     border-radius: 8px 8px 0 0;
-    background: linear-gradient(180deg, #a8202f 0%, #6e1222 100%);
+    background: var(--button);
     transition: height 280ms ease;
   }
   .admin-bar-label {
@@ -548,128 +548,8 @@
   }
 
   /* ── KPI Summary & Stat Cards ────────────────────────────────────── */
-  .dashboard-stats {
-    display: grid;
-    gap: 10px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
-    margin: 0;
-  }
-  .dashboard-stats .panel {
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: space-between;
-    gap: 6px;
-    min-height: 82px;
-    padding: 13px 15px;
-    border-radius: var(--radius-tile);
-    box-shadow: var(--shadow-sm);
-    transition: border-color var(--ease);
-  }
-  .dashboard-stats .panel:hover { border-color: var(--line-strong); }
-  .dashboard-stats dt {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    color: var(--muted);
-    font-size: .72rem;
-    font-weight: 760;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    line-height: 1.25;
-  }
-  .dashboard-stats dd {
-    margin: 0;
-    display: flex;
-    align-items: baseline;
-    gap: 7px;
-    font-size: 1.65rem;
-    line-height: 1.05;
-    font-weight: 860;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -.025em;
-    color: var(--ink);
-  }
-  .dashboard-kpi-sub {
-    font-size: .78rem;
-    font-weight: 760;
-    color: var(--status-ok-text);
-  }
-
-  .dashboard-summary {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .dashboard-summary .panel:first-child {
-    background: var(--soft);
-    border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
-  }
-  .dashboard-summary .panel:first-child::before,
-  .dashboard-summary .panel:nth-child(4)::before,
-  .dashboard-summary .panel:nth-child(5)::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 3px;
-  }
-  .dashboard-summary .panel:first-child::before { background: var(--brand); }
-  .dashboard-summary .panel:first-child dd { color: var(--brand); }
-  .dashboard-summary .panel:nth-child(4)::before { background: var(--accent); }
-  .dashboard-summary .panel:nth-child(4) dd { color: var(--accent); }
-  .dashboard-summary .panel:nth-child(5)::before { background: var(--status-ok-dot); }
-  .dashboard-summary .panel:nth-child(5) dd { color: var(--status-ok-text); }
 
   /* ── Service Activity Cards ──────────────────────────────────────── */
-  .dashboard-services {
-    display: grid;
-    gap: 12px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    margin: 0;
-  }
-  .dashboard-services .panel {
-    position: relative;
-    overflow: hidden;
-    padding: 16px 18px;
-    gap: 12px;
-  }
-  .dashboard-services .panel::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 3px;
-    background: var(--brand);
-  }
-  .dashboard-services .panel:nth-child(2)::before {
-    background: var(--finance-accent);
-  }
-  .dashboard-services .panel:nth-child(3)::before {
-    background: var(--advising-accent);
-  }
-  .dashboard-service-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .dashboard-service-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .dashboard-service-title .icon-box {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    flex: 0 0 auto;
-  }
-  .dashboard-service-heading h3 { font-size: .98rem; font-weight: 820; }
-  .dashboard-service-heading .muted { display: block; font-size: .76rem; font-weight: 660; font-variant-numeric: tabular-nums; }
-
-  .dashboard-insight-card {
-    padding: 18px 20px;
-    gap: 14px;
-  }
   .dashboard-card-head {
     display: flex;
     flex-wrap: wrap;
@@ -709,51 +589,6 @@
     display: block;
     font-size: .78rem;
   }
-  .dashboard-room-total {
-    min-width: 38px;
-    padding: 5px 10px;
-    border-radius: 999px;
-    background: var(--card);
-    border: 1px solid var(--line-strong);
-    color: var(--brand);
-    font-size: .95rem;
-    font-weight: 840;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-
-
-  .dashboard-service-metrics {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-    margin: 0;
-    padding-top: 10px;
-    border-top: 1px solid var(--line);
-  }
-  .dashboard-service-metrics div {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 2px;
-  }
-  .dashboard-service-metrics div + div {
-    border-left: 1px solid var(--line);
-    padding-left: 10px;
-  }
-  .dashboard-service-metrics dt {
-    color: var(--muted);
-    font-size: .71rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .03em;
-  }
-  .dashboard-service-metrics dd {
-    margin: 0;
-    font-size: 1.25rem;
-    line-height: 1.1;
-    font-weight: 840;
-    font-variant-numeric: tabular-nums;
-  }
 
   /* ── Rooms & All-Time Details Row (2:3 proportional alignment) ───── */
   .dashboard-details {
@@ -762,48 +597,8 @@
     align-items: start;
     gap: 14px 18px;
   }
-  .dashboard-details .dashboard-stats {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
-  }
 
   /* ── Accounts by Role Grid ───────────────────────────────────────── */
-  .dashboard-role-counts {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
-    gap: 8px;
-    margin: 0;
-    padding: 12px;
-  }
-  .dashboard-role-counts div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: var(--soft);
-    transition: border-color var(--ease);
-  }
-  .dashboard-role-counts div:hover { border-color: var(--line-strong); }
-  .dashboard-role-counts dt {
-    font-size: .82rem;
-    font-weight: 650;
-    color: var(--ink);
-  }
-  .dashboard-role-counts dd {
-    margin: 0;
-    min-width: 28px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    text-align: center;
-    font-size: .82rem;
-    font-weight: 820;
-    font-variant-numeric: tabular-nums;
-    color: var(--brand);
-  }
 
   /* ── Accounts Directory View ─────────────────────────────────────── */
   .admin-account-list { display: grid; gap: 8px; margin-top: 12px; }
@@ -892,10 +687,6 @@
   }
 
   /* ── Responsive Breakpoints ──────────────────────────────────────── */
-  @media (max-width: 1120px) {
-    .dashboard-services { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .dashboard-services .panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
-  }
 
   @media (max-width: 1024px) {
     .admin-workspace { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -918,39 +709,12 @@
 
   @media (max-width: 780px) {
     .admin-navigation { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .dashboard-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .dashboard-services { grid-template-columns: 1fr; }
-    .dashboard-services .panel:last-child:nth-child(odd) { grid-column: auto; }
     .admin-account { grid-template-columns: 1fr; }
   }
 
   @media (max-width: 580px) {
     .admin-workspace { padding-top: 12px; gap: 12px; }
     .admin-content { gap: 14px; }
-    .dashboard-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .dashboard-summary .panel:first-child,
-    .dashboard-details .dashboard-stats .panel:last-child:nth-child(odd) {
-      grid-column: 1 / -1;
-      flex-direction: row-reverse;
-      align-items: center;
-      justify-content: space-between;
-      min-height: 58px;
-      padding: 12px 16px;
-    }
-    .dashboard-details .dashboard-stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .dashboard-role-counts {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
-      padding: 10px;
-    }
-    .dashboard-role-counts div {
-      padding: 8px 10px;
-      gap: 6px;
-    }
-    .dashboard-role-counts dt { font-size: .76rem; line-height: 1.25; }
-    .dashboard-role-counts dd { font-size: .76rem; padding: 2px 6px; min-width: 24px; }
     .dashboard-priorities {
       display: grid;
       gap: 12px;

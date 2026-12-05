@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Activity, AlertTriangle, BarChart3, Building2, CalendarDays, ChartNoAxesColumn, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, FileSpreadsheet, Layers, LayoutList, Radio, RefreshCw, ScanLine, Settings, Ticket, UsersRound, Zap } from 'lucide-react';
-import { api, date } from './api.js';
+import { Activity, AlertTriangle, BarChart3, Building2, CalendarDays, ChartNoAxesColumn, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, FileSpreadsheet, Layers, LayoutList, Radio, RefreshCw, ScanLine, Settings, UsersRound, Zap } from 'lucide-react';
+import { api } from './api.js';
 import { DashboardHeading, ErrorNote, LoadingScreen, MobileOverflowMenu, ReportExport, Section, serviceIcons, useData } from './components.jsx';
 import Operations from './Operations.jsx';
 import { AdminBookings, AdminControls } from './AdminInsights.jsx';
@@ -167,12 +167,6 @@ function Accounts() {
       </Section>
     </>}
   </section>;
-}
-
-function Stats({ items, className = '' }) {
-  return <dl className={`dashboard-stats ${className}`}>{items.map(([label, value]) => <div className="panel" key={label}>
-    <dt>{label}</dt><dd>{value}</dd>
-  </div>)}</dl>;
 }
 
 function Overview() {

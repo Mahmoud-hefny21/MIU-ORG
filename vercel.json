@@ -12,6 +12,7 @@
     { "source": "/app-worker.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ],
   "rewrites": [
+    { "source": "/brand/:filename", "destination": "/api/queue?__brand=:filename" },
     { "source": "/api/:path*", "destination": "/api/queue?__queue_path=:path*" },
     { "source": "/((?!api/|.*\\.).*)", "destination": "/index.html" }
   ]

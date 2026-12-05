@@ -1,7 +1,206 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MIU Smart Queue · Offline</title></head>
-<body style="font-family:system-ui;background:#fdf6f5;color:#1b2340;padding:2rem">
-  <main><h1>MIU Smart Queue</h1><p>Connect to the internet to view your ticket and get live queue updates.</p><a href="/">Try again</a></main>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIU Smart Queue · Offline</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('miu-theme');
+        var theme = (saved === 'dark' || saved === 'light')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --page: #ffffff;
+      --card: #ffffff;
+      --soft: #fbeff0;
+      --line: #f0dfe1;
+      --brand: #8e1b2c;
+      --accent: #a8202f;
+      --ink: #1b2340;
+      --muted: #4a5170;
+      --button: linear-gradient(135deg, #a8202f 0%, #7d1426 100%);
+      --button-hover: linear-gradient(135deg, #a8202f 0%, #6e1222 100%);
+      --card-shadow: 0 10px 30px -14px rgb(110 18 34 / .2), 0 4px 12px -6px rgb(27 35 64 / .08);
+      --primary-shadow: 0 6px 16px -8px rgb(142 27 44 / .48);
+    }
+    [data-theme="dark"] {
+      --page: #0b1220;
+      --card: #111b2b;
+      --soft: #172438;
+      --line: #2a3a51;
+      --brand: #ff8fa0;
+      --accent: #ff8fa0;
+      --ink: #eef3f9;
+      --muted: #aebbd0;
+      --card-shadow: 0 14px 36px -14px rgb(0 0 0 / .6);
+      --primary-shadow: 0 6px 16px -8px rgb(168 32 47 / .5);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--page);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+    .error-card {
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 20px;
+      width: min(100%, 348px);
+      padding: 36px 26px 30px;
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
+      text-align: center;
+    }
+    .error-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--brand) 0%, var(--accent) 100%);
+    }
+    .error-orbit {
+      position: relative;
+      width: 102px;
+      height: 102px;
+      display: grid;
+      place-items: center;
+    }
+    .error-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 3.5px solid var(--line);
+      border-top-color: var(--brand);
+      border-right-color: var(--accent);
+      background: var(--soft);
+    }
+    .error-logo {
+      position: relative;
+      z-index: 1;
+      width: 64px;
+      height: 34px;
+      object-fit: contain;
+      display: block;
+    }
+    .error-logo-dark { display: none; }
+    [data-theme="dark"] .error-logo-light { display: none; }
+    [data-theme="dark"] .error-logo-dark { display: block; }
+    .error-badge {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      z-index: 2;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--button);
+      color: #ffffff;
+      border: 3px solid var(--card);
+      box-shadow: var(--primary-shadow);
+    }
+    .error-copy {
+      display: grid;
+      gap: 8px;
+    }
+    .error-eyebrow {
+      font-size: .72rem;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--brand);
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 840;
+      letter-spacing: -.02em;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    p {
+      margin: 0;
+      font-size: .92rem;
+      line-height: 1.5;
+      color: var(--muted);
+      max-width: 28ch;
+      margin-inline: auto;
+    }
+    .error-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      margin-top: 2px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 26px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--button);
+      color: #ffffff;
+      font: inherit;
+      font-size: .92rem;
+      font-weight: 760;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: var(--primary-shadow);
+      transition: transform 160ms ease, filter 160ms ease;
+    }
+    .btn-primary:hover {
+      background: var(--button-hover);
+      transform: translateY(-1px);
+    }
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <main class="error-card" role="alert">
+    <div class="error-orbit" aria-hidden="true">
+      <span class="error-ring"></span>
+      <img class="error-logo error-logo-light" src="/brand/miu-logo-color.webp" alt="" onerror="this.style.display='none'">
+      <img class="error-logo error-logo-dark" src="/brand/miu-logo-white.png" alt="" onerror="this.style.display='none'">
+      <span class="error-badge">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>
+        </svg>
+      </span>
+    </div>
+    <div class="error-copy">
+      <span class="error-eyebrow">MIU Smart Queue</span>
+      <h1>You’re offline</h1>
+      <p>Connect to the internet to view your ticket and get live queue updates.</p>
+    </div>
+    <div class="error-actions">
+      <a class="btn-primary" href="/" onclick="event.preventDefault(); window.location.reload();">Try again</a>
+    </div>
+  </main>
 </body>
 </html>
