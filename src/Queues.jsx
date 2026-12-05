@@ -13,9 +13,7 @@ function QueueSettings({ queue, submit }) {
     setSaved(Boolean(await submit('/operations/queues/' + queue.key + '/settings', 'PUT', { ...fields, capacity: Number(fields.capacity) })));
     setBusy(false);
   }}>
-    <label>Opens<input name="start" type="time" defaultValue={queue.settings.start} required /></label>
-    <label>Closes<input name="end" type="time" defaultValue={queue.settings.end} required /></label>
-    <label className="settings-capacity">Capacity per window<input name="capacity" type="number" min="1" max="100" defaultValue={queue.settings.capacity} required /></label>
+    <label className="settings-capacity">Daily capacity<input name="capacity" type="number" min="1" max="5000" defaultValue={queue.settings.capacity} required /></label>
     <button className="button primary" disabled={busy}>{busy ? 'Saving…' : saved ? 'Saved' : 'Save settings'}</button>
   </form>;
 }
@@ -92,7 +90,7 @@ export default function Queues({ queues, canConfigure, canCall, submit }) {
               </div>
               <div className="queue-serving-cap">
                 <span>Capacity</span>
-                <strong>{queue.settings.capacity} / window</strong>
+                <strong>{queue.settings.capacity} / day</strong>
               </div>
             </div>
 
@@ -158,7 +156,7 @@ export default function Queues({ queues, canConfigure, canCall, submit }) {
                 </span>
               </summary>
               <div className="queue-settings-body">
-                <p className="queue-settings-summary">{queue.booked} reservations · {queue.completed} completed · {windowLabel(queue.settings.start, queue.settings.end)} ({queue.settings.capacity}/window)</p>
+                <p className="queue-settings-summary">{queue.booked} reservations · {queue.completed} completed · {windowLabel(queue.settings.start, queue.settings.end)} ({queue.settings.capacity}/day)</p>
                 {canConfigure && <QueueSettings key={JSON.stringify(queue.settings)} queue={queue} submit={submit} />}
               </div>
             </details>

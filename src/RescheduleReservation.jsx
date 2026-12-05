@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { date, windowLabel } from './api.js';
+import { date } from './api.js';
 
 export default function RescheduleReservation({ submit }) {
   const [ticket, setTicket] = useState(null);
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   return <details className="panel stack">
-    <summary>Change reservation time</summary>
+    <summary>Change reservation day</summary>
     <form className="stack" onSubmit={async event => {
       event.preventDefault();
       const code = new FormData(event.currentTarget).get('code');
@@ -21,25 +21,23 @@ export default function RescheduleReservation({ submit }) {
     </form>
     {ticket && <form className="stack" key={ticket.id} onSubmit={async event => {
       event.preventDefault();
-      const [day, start] = new FormData(event.currentTarget).get('slot').split('|');
+      const day = new FormData(event.currentTarget).get('day');
       setBusy(true);
       try {
         const result = await submit('/operations/reschedule/' + ticket.id, 'PUT',
-          { day, start, originalDay: ticket.day, originalStart: ticket.start });
+          { day, originalDay: ticket.day, originalStart: ticket.start });
         if (result) { setSaved(result); setTicket(null); }
       } finally { setBusy(false); }
     }}>
-      <p><strong>{ticket.label} · {ticket.name}</strong> · {ticket.room} · {date(ticket.day)} · {ticket.start}</p>
+      <p><strong>{ticket.label} · {ticket.name}</strong> · {ticket.room} · {date(ticket.day)}</p>
       {ticket.days.length ? <>
-        <label>New arrival window<select name="slot" required defaultValue="">
-          <option value="">Select an available time</option>
-          {ticket.days.map(day => <optgroup label={date(day.day)} key={day.day}>
-            {day.slots.map(slot => <option key={slot.start} value={day.day + '|' + slot.start}>{windowLabel(slot.start, slot.end)}</option>)}
-          </optgroup>)}
+        <label>New arrival day<select name="day" required defaultValue="">
+          <option value="">Select an available day</option>
+          {ticket.days.map(day => <option key={day} value={day}>{date(day)}</option>)}
         </select></label>
-        <button type="submit" className="button primary" disabled={busy}>Save new time</button>
-      </> : <p>No other arrival windows are available.</p>}
+        <button type="submit" className="button primary" disabled={busy}>Save new day</button>
+      </> : <p>No other days are available.</p>}
     </form>}
-    {saved && <p role="status">{saved.label} moved to {date(saved.day)} at {saved.start}.</p>}
+    {saved && <p role="status">{saved.label} moved to {date(saved.day)}.</p>}
   </details>;
 }

@@ -4,7 +4,7 @@ import { DashboardHeading, ErrorNote, LoadingScreen, Section, useData } from './
 import { api } from './api.js';
 
 const controlDescriptions = {
-  onlineBookings: 'Allow students and applicants to reserve new arrival windows online. Existing reservations remain unaffected.',
+  onlineBookings: 'Allow students and applicants to book a visit day online. Existing reservations remain unaffected.',
   walkIns: 'Allow ushers and staff to register walk-in visitors on campus. Active queues continue operating normally.',
 };
 

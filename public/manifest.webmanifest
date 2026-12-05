@@ -2,7 +2,7 @@
   "id": "/",
   "name": "MIU Smart Queue",
   "short_name": "MIU Queue",
-  "description": "Reserve arrival windows and follow MIU service queues.",
+  "description": "Book a visit day and follow MIU service queues.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,5 +1,5 @@
 import { roles } from './auth.js';
-import { availability, bookingDays, rooms } from './queue.js';
+import { remainingDayCapacity, bookingDays, rooms } from './queue.js';
 import { serviceCatalog } from './service-catalog.js';
 import { adminBookings, adminOverviewDetails, bookingJourney } from './admin-insights.js';
 import { requireCondition } from './validation.js';
@@ -77,7 +77,7 @@ export function mountAdmin(api, { queueClock, requireRole }) {
         const tickets = state.tickets.filter(ticket => ticket.day === day.day);
         return { day: day.day, ...summarize(tickets), services: Object.entries(serviceCatalog(state)).map(([key, service]) => ({
           key, name: service.name, ...summarize(tickets.filter(ticket => ticket.service === key)),
-          remaining: availability(state, key, day).reduce((total, slot) => total + slot.remaining, 0),
+          remaining: remainingDayCapacity(state, key, day),
         })), rooms: Object.values(rooms).filter((room, index, all) => all.indexOf(room) === index)
           .map(room => ({ room, ...summarize(tickets.filter(ticket => ticket.service === 'registrar' && ticket.room === room)) })) };
       }),

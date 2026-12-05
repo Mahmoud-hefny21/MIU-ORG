@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { admissionsFixture, fixtureDay } from '../scripts/admissions-test-fixture.js';
 import { tokenToCodeHex } from '../server/qr.js';
-import { scheduleRingCode } from '../src/circle-schedule.js';
+import { bookingDateRingCode, scheduleRingCode } from '../src/circle-schedule.js';
 
 function apiFor(fixture, cookie) {
   return (path, body, method) => fixture.request(path, { cookie, body, method });
 }
 
-test('authorized service staff reschedule an unchecked-in ticket without changing its QR token', async t => {
+test('authorized service staff can change the visit day and retire the previous QR', async t => {
   const fixture = await admissionsFixture();
   t.after(() => fixture.close());
   const applicant = apiFor(fixture, await fixture.login('applicant'));
@@ -22,26 +22,20 @@ test('authorized service staff reschedule an unchecked-in ticket without changin
   const lookup = { code: original.token };
   assert.equal((await applicant('/operations/reschedule/lookup', lookup)).status, 404);
   const { days } = await json(await staff('/operations/reschedule/lookup', lookup));
-  assert.ok(days.some(day => day.slots.some(slot => slot.start === '09:00')));
+  assert.ok(days.length && days.every(day => day !== fixtureDay));
   const path = '/operations/reschedule/' + booking.id;
-  const update = { originalDay: fixtureDay, originalStart: '08:30', day: fixtureDay, start: '09:00' };
+  const update = { originalDay: fixtureDay, originalStart: original.start, day: days[0] };
   assert.equal((await applicant(path, update, 'PUT')).status, 404);
+  const code = tokenToCodeHex(original.token);
+  assert.equal((await staff('/operations/reschedule/lookup', { code: code + '.' + scheduleRingCode(code, original) })).status, 200);
   await json(await staff(path, update, 'PUT'));
   assert.equal((await staff(path, update, 'PUT')).status, 409);
-  const [changed] = await json(await applicant('/tickets'));
-  assert.equal(changed.start, '09:00');
-  assert.equal(changed.id, original.id);
-  assert.equal(changed.token, original.token);
-  const code = tokenToCodeHex(original.token);
-  assert.equal((await staff('/operations/reschedule/lookup', { code: code + '.' + scheduleRingCode(code, original) })).status, 409);
-  assert.equal((await json(await staff('/operations/reschedule/lookup', { code: code + '.' + scheduleRingCode(code, changed) }))).start, '09:00');
-  const nextDay = days.find(day => day.day !== fixtureDay);
-  await json(await staff(path, { ...update, originalStart: '09:00', day: nextDay.day, start: nextDay.slots[0].start }, 'PUT'));
   const [moved] = await json(await applicant('/tickets'));
   assert.equal(moved.id, original.id);
+  assert.equal(moved.day, days[0]);
   assert.notEqual(tokenToCodeHex(moved.token), tokenToCodeHex(original.token));
   assert.equal((await staff('/operations/reschedule/lookup', { code: tokenToCodeHex(original.token) })).status, 409);
-  assert.equal((await json(await staff('/operations/reschedule/lookup', { code: tokenToCodeHex(moved.token) }))).label, moved.label);
+  assert.equal((await json(await staff('/operations/reschedule/lookup', { code: tokenToCodeHex(moved.token) + '.' + bookingDateRingCode(tokenToCodeHex(moved.token), moved.day) }))).label, moved.label);
 });
 
 async function json(response, status = 200) {

@@ -2,9 +2,9 @@ import { admissionsData, recordAdmissionsChange } from './admissions-membership.
 import { queueAdmissionsNotice } from './admissions-communications.js';
 import { operationsAccess } from './admissions-operation-access.js';
 import { cancelMovedFileRequests, operationalTicket, requestFile, updateFileRequest, updateVisitDetails, visibleFileRequests } from './admissions-handoff.js';
-import { canStaffServe, defaultSettings, getService, serviceCatalog, serviceRooms, staffServiceByRole } from './service-catalog.js';
+import { canStaffServe, getService, serviceCatalog, serviceRooms, staffServiceByRole } from './service-catalog.js';
 import { createReservationReport, parseReportPeriod, reportScopeForRole } from './reservation-report.js';
-import { activeStaffList, availability, bookingDays, callNext, changeQueuePosition, checkIn, currentStaffTicket, lookupTicket, queueItems, queueStatus, requireCondition,
+import { activeStaffList, arrivalHours, remainingDayCapacity, dailyCapacity, bookingDays, callNext, changeQueuePosition, checkIn, currentStaffTicket, lookupTicket, queueItems, queueStatus, requireCondition,
   rescheduleReservation, setStaffDuty, transferQueueEntry, updateSettings, walkIn } from './queue.js';
 
 export function mountOperations(api, { queueClock, requireRole, push, deliverNotices }) {
@@ -28,9 +28,8 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
     const { id, name, label, service, room, day, start } = lookupTicket(state, code, clock);
     const ticket = state.tickets.find(item => item.id === id);
     requireRescheduleAccess(state, req.user, ticket, clock);
-    const days = bookingDays(clock).map(date => ({
-      day: date.day, slots: availability(state, service, date).filter(slot => slot.remaining && (date.day !== day || slot.start !== start)),
-    })).filter(date => date.slots.length);
+    const days = bookingDays(clock).filter(date => date.day !== day && remainingDayCapacity(state, service, date))
+      .map(({ day }) => day);
     res.json({ id, name, label, room, day, start, days });
   });
   api.put('/operations/reschedule/:id', async (req, res) => {
@@ -116,7 +115,7 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
       const scopes = allowedRooms && !duty?.room ? rooms : [duty?.room ?? null];
       return scopes.map(room => {
         const items = queueItems(state, key, day, room);
-        return { key, name: service.name, room, rooms, roomRequired: Boolean(allowedRooms), settings: state.settings[key] ?? defaultSettings,
+        return { key, name: service.name, room, rooms, roomRequired: Boolean(allowedRooms), settings: { ...arrivalHours, capacity: dailyCapacity(state, key) },
           ...queueStatus(state, key, day, null, room), onDuty: Boolean(duty),
           currentId: currentStaffTicket(items, req.user.id)?.id ?? null,
           entries: items.filter(ticket => ['checked_in', 'skipped', 'called'].includes(ticket.status)).map(ticket => ({

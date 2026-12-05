@@ -3,7 +3,7 @@ import { CampusPhoto } from './components.jsx';
 
 const steps = [
   { n: '1', Icon: LogIn, title: 'Sign in', text: 'Use your applicant account or MIU Google email.' },
-  { n: '2', Icon: CalendarDays, title: 'Pick a time', text: 'Select your service and reserve an arrival window.' },
+  { n: '2', Icon: CalendarDays, title: 'Pick a day', text: 'Select your service and reserve a visit day.' },
   { n: '3', Icon: QrCode, title: 'Show QR pass', text: 'Scan your ticket with the outside usher on arrival.' },
 ];
 
@@ -16,7 +16,7 @@ const routes = [
 const faqs = [
   { q: 'How does my QR pass work?', a: 'It is a single-use pass. Show your QR code or ticket number to the usher when you arrive.' },
   { q: 'Can I cancel or change my time?', a: 'Yes, before check-in. Open your ticket to cancel, or pick another day on the service page to reschedule.' },
-  { q: 'What if I arrive late?', a: 'Speak with the outside usher for late admission, or rebook once your window ends and your turn passes.' },
+  { q: 'What if I arrive late?', a: 'Speak with the outside usher for late admission, or rebook when another visit day is available.' },
   { q: 'Are wait times exact?', a: 'Wait times are live estimates that update automatically as the queue moves.' },
 ];
 

@@ -239,7 +239,7 @@ function Overview() {
       .map(s => ({ key: 'wait:' + s.key, title: s.name, detail: `${s.waiting} waiting with no ticket currently called`, severity: 'danger', href: '/staff/queues' })),
     ...day.services
       .filter(s => s.remaining === 0)
-      .map(s => ({ key: 'full:' + s.key, title: s.name, detail: 'All arrival windows are fully booked for this date', severity: 'warn', href: '/staff/queues' })),
+      .map(s => ({ key: 'full:' + s.key, title: s.name, detail: 'No reservations are available for this date', severity: 'warn', href: '/staff/queues' })),
     ...(data?.today?.pendingFiles > 0
       ? [{ key: 'files', title: 'File Requests', detail: `${data.today.pendingFiles} file request(s) currently pending`, severity: 'warn', href: '/staff/handoff' }]
       : []),

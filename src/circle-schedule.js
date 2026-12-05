@@ -24,6 +24,9 @@ export function scheduleRingCode(code, { day, start }) {
   return packed + checksum;
 }
 
+// A zero minute field encodes a booking date without an appointment time.
+export const bookingDateRingCode = (code, day) => scheduleRingCode(code, { day, start: '00:00' });
+
 export function isScheduleRingCode(code, ring) {
   const packed = Number.parseInt(ring.slice(0, 7), 16);
   const minutes = packed % 2048;

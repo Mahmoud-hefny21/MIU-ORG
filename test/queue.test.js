@@ -6,8 +6,8 @@ import { createApp } from '../server/index.js';
 import { hashPassword, roles } from '../server/auth.js';
 import { renderTicketQr, tokenToCodeHex } from '../server/qr.js';
 import { decodeMiuCircleCode } from '../src/circle-decoder.js';
-import { scheduleRingCode } from '../src/circle-schedule.js';
-import { availability, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
+import { bookingDateRingCode } from '../src/circle-schedule.js';
+import { arrivalHours, remainingDayCapacity, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
 
 test('QR allocation rejects a matching visual code even when the full token differs', () => {
   const state = initialState();
@@ -26,14 +26,13 @@ test('Cairo date, operating hours and independent queue positions', () => {
   const now = cairoNow(new Date('2026-12-01T22:15:00Z'));
   assert.deepEqual(now, { day: '2026-12-02', minute: 15 });
   const state = initialState();
-  assert.equal(availability(state, 'registrar', now).length, 13);
-  assert.equal(availability(state, 'registrar', now).at(-1).end, '15:00');
+  assert.equal(remainingDayCapacity(state, 'registrar', now), 104);
+  assert.deepEqual(arrivalHours, { start: '08:30', end: '15:00' });
   const user = { id: 'applicant', role: 'applicant', display_name: 'Test' };
   const reserveInput = { requestId: randomUUID(), day: now.day, start: '08:30', education: 'Egyptian Thanaweya Amma' };
   assert.equal(reserve(state, user, 'registrar', reserveInput, now).room, 'Room OOB');
   assert.equal(reserve(state, user, 'finance', reserveInput, now).label, 'F001');
   assert.equal(queueStatus(state, 'finance', now.day).peopleAhead, 0);
-  assert.throws(() => updateSettings(state, 'registrar', { start: '09:00', end: '15:00', capacity: 8 }, now), /existing reservations/);
 });
 
 test('tomorrow can be booked after closing and uses its own capacity and numbering', () => {
@@ -47,18 +46,16 @@ test('tomorrow can be booked after closing and uses its own capacity and numberi
   const dayAfter = reserve(state, user, 'finance', { ...input, requestId: randomUUID(), day: '2027-01-02' }, clock);
   assert.equal(dayAfter.day, '2027-01-02');
   assert.equal(dayAfter.label, 'F001');
-  assert.throws(() => reserve(state, user, 'finance', { ...input, start: '07:00' }, clock), /no longer available/);
   assert.equal(dayAfter.status, 'booked');
   const ticket = reserve(state, user, 'finance', input, clock);
   assert.equal(ticket.day, input.day);
   assert.equal(ticket.label, 'F001');
   assert.equal(dayAfter.status, 'replaced');
   assert.equal(dayAfter.replacedBy, ticket.id);
-  assert.equal(availability(state, 'finance', { day: dayAfter.day, minute: 0 })[0].remaining, 1);
+  assert.equal(remainingDayCapacity(state, 'finance', { day: dayAfter.day, minute: 0 }), 1);
   assert.notEqual(dayAfter.token, ticket.token);
   assert.equal(reserve(state, user, 'finance', input, clock).id, ticket.id);
   assert.throws(() => reserve(state, user, 'finance', { ...input, requestId: randomUUID() }, clock), /no longer available/);
-  assert.throws(() => updateSettings(state, 'finance', { start: '09:00', end: '15:00', capacity: 1 }, clock), /existing reservations/);
 });
 
 test('reservation validation still applies when an old ticket has no request ID', () => {
@@ -134,7 +131,9 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     const settings = '/operations/queues/registrar/settings';
     assert.equal((await request(settings, 'PUT', admin, { start: '08:30', end: '15:00', capacity: 1 })).status, 200);
     const service = await (await request(key, 'GET', applicant)).json();
-    const data = { day: service.day, start: service.slots[0].start, education: 'British', requestId: randomUUID() };
+    assert.equal(service.bookingDays[0].remaining, 1);
+    assert.equal(Object.hasOwn(service.bookingDays[0], 'slots'), false);
+    const data = { day: service.day, education: 'British', requestId: randomUUID() };
     const reservePath = key + '/reservations';
     const bookings = await Promise.all([
       request(reservePath, 'POST', applicant, data),
@@ -215,7 +214,7 @@ test('circular MIU code PNG decodes back to the exact unique ticket code and sup
   assert.equal(checked.status, 'checked_in');
 });
 
-test('unique tokens, single-use check-in with timestamp, missed-appointment rebooking and late admission', () => {
+test('unique tokens, single-use check-in with timestamp, next-day rebooking and late admission', () => {
   const state = initialState();
   const day = '2026-12-04';
   const alice = { id: 'alice', role: 'applicant', display_name: 'Alice' };
@@ -241,21 +240,9 @@ test('unique tokens, single-use check-in with timestamp, missed-appointment rebo
   assert.equal(checkedBob.checkedInAt, 1700000001000);
   assert.throws(() => checkIn(state, b1.token, '', { day, minute: 8 * 60 + 41 }), /already been checked in/);
 
-  // Window ended (09:05), but Bob (#2) hasn't been called yet -> Alice's turn hasn't passed -> rebooking still blocked
-  assert.throws(
-    () => reserve(state, alice, 'registrar', { requestId: randomUUID(), day, start: '09:30', education: 'British' }, { day, minute: 9 * 60 + 5 }),
-    /queue turn has not passed/,
-  );
-
-  // Staff calls Bob (#2) at 08:50 -> turn passed, but window hasn't ended yet -> rebooking still blocked
   callNext(state, 'registrar', null, { day, minute: 8 * 60 + 50 }, 1700000002000);
-  assert.throws(
-    () => reserve(state, alice, 'registrar', { requestId: randomUUID(), day, start: '09:30', education: 'British' }, { day, minute: 8 * 60 + 55 }),
-    /already have an active reservation/,
-  );
-
-  // Now BOTH window ended (09:05 >= 09:00) AND turn passed (Bob #2 called > Alice #1) -> rebooking succeeds
-  const a2 = reserve(state, alice, 'registrar', { requestId: randomUUID(), day, start: '09:30', education: 'British' }, { day, minute: 9 * 60 + 5 });
+  assert.throws(() => reserve(state, alice, 'registrar', { ...reqA1, requestId: randomUUID() }, { day, minute: 900 }), /no longer available/);
+  const a2 = reserve(state, alice, 'registrar', { requestId: randomUUID(), day: '2026-12-05', education: 'British' }, { day, minute: 905 });
   assert.notEqual(a2.id, a1.id);
   assert.notEqual(a2.token, a1.token);
   assert.equal(a1.status, 'replaced');
@@ -269,10 +256,10 @@ test('unique tokens, single-use check-in with timestamp, missed-appointment rebo
   const carol = { id: 'carol', role: 'applicant', display_name: 'Carol' };
   const c1 = reserve(state, carol, 'registrar', { requestId: randomUUID(), day, start: '09:00', education: 'American' }, { day, minute: 8 * 60 });
   assert.throws(
-    () => checkIn(state, c1.token, '', { day, minute: 9 * 60 + 35 }),
+    () => checkIn(state, c1.token, '', { day, minute: 15 * 60 + 35 }),
     error => error.status === 409 && error.code === 'LATE_ARRIVAL' && error.ticket?.label === c1.label,
   );
-  const admitted = checkIn(state, c1.token, 'Traffic delay', { day, minute: 9 * 60 + 35 }, { admitLate: true, timestamp: 1700000003000 });
+  const admitted = checkIn(state, c1.token, 'Traffic delay', { day, minute: 15 * 60 + 35 }, { admitLate: true, timestamp: 1700000003000 });
   assert.equal(admitted.status, 'checked_in');
   assert.equal(admitted.admittedLate, true);
   assert.equal(admitted.checkedInAt, 1700000003000);
@@ -282,7 +269,7 @@ test('unique tokens, single-use check-in with timestamp, missed-appointment rebo
   // Carol cannot check in again or rebook after late admission
   assert.throws(() => checkIn(state, c1.token, '', { day, minute: 9 * 60 + 36 }, { admitLate: true }), /already been checked in/);
   assert.throws(
-    () => reserve(state, carol, 'registrar', { requestId: randomUUID(), day, start: '10:00', education: 'American' }, { day, minute: 9 * 60 + 36 }),
+    () => reserve(state, carol, 'registrar', { requestId: randomUUID(), day, start: '10:00', education: 'American' }, { day, minute: 14 * 60 + 36 }),
     /already checked in/,
   );
 });
@@ -319,7 +306,7 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
     const usher = await login('outside');
     const registrar = await login('registrar');
 
-    // Both book 08:30–09:00
+    // Both book the same visit day.
     assert.equal((await request('/services/registrar/reservations', 'POST', app1, { day, start: '08:30', education: 'British', requestId: randomUUID() })).status, 201);
     assert.equal((await request('/services/registrar/reservations', 'POST', app2, { day, start: '08:30', education: 'British', requestId: randomUUID() })).status, 201);
     const [t1] = await (await request('/tickets', 'GET', app1)).json();
@@ -331,17 +318,17 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
     const qrPng = PNG.sync.read(Buffer.from(await qrRes.arrayBuffer()));
     const code = tokenToCodeHex(t1.token);
     assert.equal(decodeMiuCircleCode(new Uint8ClampedArray(qrPng.data), qrPng.width, qrPng.height),
-      code + '.' + scheduleRingCode(code, t1));
+      code + '.' + bookingDateRingCode(code, t1.day));
 
-    // Applicant 2 checks in and gets called, then time moves past 09:00 so Applicant 1 is eligible for rebooking OR late admission
+    // Applicant 2 checks in and gets called, then time moves past closing so Applicant 1 is eligible for rebooking OR late admission
     currentMinute = 8 * 60 + 40;
     assert.equal((await request('/operations/check-in', 'POST', usher, { code: t2.token })).status, 200);
     assert.equal((await request('/operations/queues/registrar/next', 'POST', registrar, { currentId: null })).status, 200);
-    currentMinute = 9 * 60 + 5;
+    currentMinute = 15 * 60 + 5;
 
     // Fire rebooking and late admission simultaneously
     const [rebookRes, lateRes] = await Promise.all([
-      request('/services/registrar/reservations', 'POST', app1, { day, start: '09:30', education: 'British', requestId: randomUUID() }),
+      request('/services/registrar/reservations', 'POST', app1, { day: '2026-12-05', replaceIds: [t1.id], education: 'British', requestId: randomUUID() }),
       request('/operations/check-in', 'POST', usher, { code: t1.token, admitLate: true }),
     ]);
 

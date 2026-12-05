@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
 import { brandImageUrl } from './media.js';
-import { crc16, scheduleRingCode, SCHEDULE_RING_RADIUS, SCHEDULE_RING_SECTORS } from '../src/circle-schedule.js';
+import { bookingDateRingCode, crc16, SCHEDULE_RING_RADIUS, SCHEDULE_RING_SECTORS } from '../src/circle-schedule.js';
 
 const CANVAS_SIZE = 640;
 
@@ -157,13 +157,13 @@ function drawCircularLogo(png, logo, cx, cy, badgeRadius) {
 }
 
 // Ring radii as fractions of discRadius (shared contract with src/circle-decoder.js)
-export const RING_FRACTIONS = [0.42, 0.54, 0.66, 0.78, 0.90];
+const RING_FRACTIONS = [0.42, 0.54, 0.66, 0.78, 0.90];
 export const RING_FRACTIONS_6 = [0.38, 0.48, 0.58, 0.68, 0.78, 0.90];
 export const SECTORS = 16;
 
-export async function renderTicketQr(token, schedule) {
+export async function renderTicketQr(token, day) {
   const bits = payloadBitsForToken(token);
-  const ringCode = schedule && scheduleRingCode(tokenToCodeHex(token), schedule);
+  const ringCode = day && bookingDateRingCode(tokenToCodeHex(token), day);
   const png = new PNG({ width: CANVAS_SIZE, height: CANVAS_SIZE });
 
   // Pure white outer background

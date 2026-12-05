@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { tokenToCodeHex } from './qr.js';
-import { scheduleRingCode } from '../src/circle-schedule.js';
+import { bookingDateRingCode, scheduleRingCode } from '../src/circle-schedule.js';
 import { canBookPhysical, defaultSettings, getService, rooms, services, serviceRoom } from './service-catalog.js';
 import { allocateQueueNumber } from './queue-numbering.js';
 import { requireCondition } from './validation.js';
@@ -48,17 +48,6 @@ function replaceTicketQr(state, ticket) {
   ticket.token = token;
 }
 
-export function hasTurnPassed(state, ticket) {
-  return queueItems(state, ticket.service, ticket.day, ticket.numberScope ? ticket.room : null).some(item =>
-    ['called', 'completed'].includes(item.status) && comparePriority(item, ticket) > 0);
-}
-
-export function canRebookMissed(state, ticket, now = cairoNow()) {
-  if (!ticket || ticket.status !== 'booked') return false;
-  const windowEnded = now.day === ticket.day && now.minute >= minutes(ticket.end);
-  return windowEnded && hasTurnPassed(state, ticket);
-}
-
 function bookingsOnOtherDays(state, user, key, day, now) {
   return state.tickets.filter(ticket => ticket.accountId === user.id && ticket.service === key &&
     ticket.status === 'booked' && ticket.day >= now.day && ticket.day !== day);
@@ -68,25 +57,10 @@ export function dayBookingState(state, user, key, day, now = cairoNow()) {
   const existing = activeDayTickets(state, key, day).find(ticket => ticket.accountId === user.id);
   if (!existing) {
     const previous = bookingsOnOtherDays(state, user, key, day, now);
-    return previous.length ? { status: 'change_day', previous: previous.map(({ day, label }) => ({ day, label })) } : { status: 'available' };
+    return previous.length ? { status: 'change_day', previous: previous.map(({ id, day, label }) => ({ id, day, label })) } : { status: 'available' };
   }
   if (existing.status === 'booked') {
-    if (canRebookMissed(state, existing, now)) {
-      return { status: 'rebook_missed', ticketId: existing.id, label: existing.label, start: existing.start, end: existing.end };
-    }
-    const windowEnded = now.day === existing.day && now.minute >= minutes(existing.end);
-    return {
-      status: 'active_exists',
-      ticketId: existing.id,
-      label: existing.label,
-      start: existing.start,
-      end: existing.end,
-      room: existing.room,
-      ticketStatus: existing.status,
-      reason: windowEnded
-        ? 'Your queue turn has not passed yet. Check in for your original reservation or wait until your turn passes to rebook.'
-        : 'You already have an active reservation. Show this ticket to an usher or service staff if you need to change your arrival time.',
-    };
+    return { status: 'active_exists', ticketId: existing.id, label: existing.label, room: existing.room, ticketStatus: existing.status };
   }
   if (['checked_in', 'called', 'skipped'].includes(existing.status)) {
     return {
@@ -122,35 +96,25 @@ export function bookingDays(clock) {
   return days;
 }
 
-export function updateSettings(state, key, { start, end, capacity }, clock = cairoNow()) {
-  const valid = value => typeof value === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
-  requireCondition(getService(state, key) && valid(start) && valid(end) && minutes(end) - minutes(start) >= 30 &&
-    Number.isInteger(capacity) && capacity >= 1 && capacity <= 100, 'Enter valid hours and capacity (1–100).');
-  const existing = bookingDays(clock).flatMap(({ day }) => activeDayTickets(state, key, day));
-  const used = new Map();
-  for (const ticket of existing) {
-    const offset = minutes(ticket.start) - minutes(start);
-    const window = ticket.day + ' ' + ticket.start;
-    const count = (used.get(window) || 0) + 1;
-    requireCondition(offset >= 0 && offset % 30 === 0 && minutes(ticket.end) <= minutes(end) && count <= capacity,
-      'These settings would affect existing reservations.', 409);
-    used.set(window, count);
-  }
-  state.settings[key] = { start, end, capacity };
+export const arrivalHours = { start: '08:30', end: '15:00' };
+
+export function dailyCapacity(state, key) {
+  const settings = state.settings[key] ?? defaultSettings;
+  return settings.dailyCapacity ?? Math.max(1, Math.floor((minutes(settings.end) - minutes(settings.start)) / 30)) * settings.capacity;
+}
+
+export function updateSettings(state, key, { capacity }, clock = cairoNow()) {
+  requireCondition(getService(state, key) && Number.isInteger(capacity) && capacity >= 1 && capacity <= 5000,
+    'Enter a daily capacity between 1 and 5000.');
+  requireCondition(bookingDays(clock).every(({ day }) => activeDayTickets(state, key, day).length <= capacity),
+    'Daily capacity cannot be lower than existing reservations.', 409);
+  state.settings[key] = { ...arrivalHours, capacity, dailyCapacity: capacity };
   return state.settings[key];
 }
 
-export function availability(state, key, { day, minute }) {
-  const { start, end, capacity } = state.settings[key] ?? defaultSettings;
-  if (!canBookPhysical(getService(state, key))) return [];
-  const booked = activeDayTickets(state, key, day);
-  const slots = [];
-  for (let startAt = minutes(start); startAt + 30 <= minutes(end); startAt += 30) {
-    const startTime = timeLabel(startAt);
-    const remaining = Math.max(0, capacity - booked.filter(ticket => ticket.start === startTime).length);
-    slots.push({ start: startTime, end: timeLabel(startAt + 30), remaining: startAt >= minute ? remaining : 0 });
-  }
-  return slots;
+export function remainingDayCapacity(state, key, { day, minute }) {
+  if (!canBookPhysical(getService(state, key)) || minute >= minutes(arrivalHours.end)) return 0;
+  return Math.max(0, dailyCapacity(state, key) - activeDayTickets(state, key, day).length);
 }
 
 export function activeStaffList(state, key, room = null, day) {
@@ -212,26 +176,17 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
   requireCondition(bookingDay, 'You can book for today or up to 2 days ahead.', 409);
   requireCondition(key !== 'registrar' || (typeof input.education === 'string' && Object.hasOwn(rooms, input.education)),
     'Select your educational system.');
-  const slot = availability(state, key, bookingDay).find(item => item.start === input.start);
-  requireCondition(slot?.remaining, 'This window is no longer available. Select another time.', 409);
+  requireCondition(remainingDayCapacity(state, key, bookingDay), 'This day is no longer available. Select another day.', 409);
 
   const previous = booked.find(ticket => ticket.accountId === user.id && !inactiveTicket(ticket));
-  if (previous) {
-    if (previous.status === 'booked') {
-      const windowEnded = clock.day === previous.day && clock.minute >= minutes(previous.end);
-      const turnPassed = hasTurnPassed(state, previous);
-      requireCondition(
-        windowEnded && turnPassed,
-        windowEnded
-          ? 'Your queue turn has not passed yet. Check in for your original reservation or wait until your turn passes to rebook.'
-          : 'You already have an active reservation for this service on this date. Rebooking is available only after your arrival window ends and your queue turn passes.',
-        409,
-      );
-    } else if (['checked_in', 'called', 'skipped'].includes(previous.status)) {
-      requireCondition(false, 'You are already checked in for this service on this date.', 409);
-    } else {
-      requireCondition(false, 'You have already completed this service on this date.', 409);
-    }
+  requireCondition(previous?.status !== 'booked', 'You already have an active reservation for this service on this date.', 409);
+  requireCondition(!previous || previous.status === 'completed', 'You are already checked in for this service on this date.', 409);
+  requireCondition(!previous, 'You have already completed this service on this date.', 409);
+
+  const replaced = bookingsOnOtherDays(state, user, key, input.day, clock);
+  if (input.replaceIds !== undefined) {
+    requireCondition(Array.isArray(input.replaceIds) && input.replaceIds.length === replaced.length &&
+      replaced.every(ticket => input.replaceIds.includes(ticket.id)), 'Your previous reservation changed. Review your tickets and try again.', 409);
   }
 
   const room = serviceRoom({ ...service, educationRouting: key === 'registrar' }, input);
@@ -245,12 +200,10 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
     id: randomUUID(), token: uniqueToken(state), requestId: input.requestId, accountId: user.id,
     createdAt: timestamp,
     name: user.display_name, service: key, ...allocateQueueNumber(state, key, service, room, bookingDay.day),
-    day: bookingDay.day, start: slot.start, end: slot.end,
+    day: bookingDay.day, ...arrivalHours,
     room, serviceCode: service.code, fileRequirement: service.fileRequirement, visit, priorityOrder: state.tickets.length + 1,
     education: key === 'registrar' ? input.education : null, status: 'booked', handoff: null,
   };
-  const replaced = bookingsOnOtherDays(state, user, key, input.day, clock);
-  if (previous) replaced.unshift(previous);
   for (const old of replaced) {
     old.status = 'replaced';
     old.replacedAt = timestamp;
@@ -278,8 +231,8 @@ function findTicketByCode(state, rawCode, day = null) {
     requireCondition(matches.length <= 1, 'This QR pass could not be matched uniquely. Enter the ticket number.', 409);
     const [byCircle] = matches;
     if (byCircle) {
-      requireCondition(!schedule || scheduleRingCode(code, byCircle) === schedule,
-        'This QR pass has an old arrival window. Open the updated ticket.', 409);
+      requireCondition(!schedule || (bookingDateRingCode(code, byCircle.day) === schedule || scheduleRingCode(code, byCircle) === schedule),
+        'This QR pass has an old reservation date. Open the updated ticket.', 409);
       return !day || byCircle.day === day ? byCircle : null;
     }
   }
@@ -294,19 +247,16 @@ export function rescheduleReservation(state, ticket, input, now) {
   requireCondition(ticket.day === input.originalDay && ticket.start === input.originalStart, 'This reservation changed. Look it up again.', 409);
   const day = bookingDays(now).find(item => item.day === input.day);
   requireCondition(day, 'Select today or one of the next two days.', 409);
-  if (ticket.day === day.day && ticket.start === input.start) return ticket;
-  const slot = availability(state, ticket.service, day).find(item => item.start === input.start);
-  requireCondition(slot?.remaining, 'This arrival window is no longer available.', 409);
+  if (ticket.day === day.day) return ticket;
+  requireCondition(remainingDayCapacity(state, ticket.service, day), 'This day is no longer available.', 409);
   requireCondition(!ticket.accountId || !activeDayTickets(state, ticket.service, day.day).some(item =>
     item.id !== ticket.id && item.accountId === ticket.accountId), 'This visitor already has a reservation for this service on that date.', 409);
-  if (ticket.day !== day.day) {
-    const number = allocateQueueNumber(state, ticket.service, getService(state, ticket.service), ticket.room, day.day);
-    replaceTicketQr(state, ticket);
-    (ticket.numberHistory ??= []).push({ room: ticket.room, number: ticket.number, label: ticket.label,
-      numberScope: ticket.numberScope, service: ticket.service, day: ticket.day });
-    Object.assign(ticket, number);
-  }
-  Object.assign(ticket, { day: day.day, start: slot.start, end: slot.end });
+  const number = allocateQueueNumber(state, ticket.service, getService(state, ticket.service), ticket.room, day.day);
+  replaceTicketQr(state, ticket);
+  (ticket.numberHistory ??= []).push({ room: ticket.room, number: ticket.number, label: ticket.label,
+    numberScope: ticket.numberScope, service: ticket.service, day: ticket.day });
+  Object.assign(ticket, number);
+  Object.assign(ticket, { day: day.day, ...arrivalHours });
   return ticket;
 }
 
@@ -315,7 +265,7 @@ export function lookupTicket(state, token, clock = cairoNow(), accounts = []) {
   requireCondition(ticket, 'No MIU Smart Queue booking matched this QR code.', 404);
   const account = accounts.find(item => item.id === ticket.accountId);
   const isToday = ticket.day === clock.day;
-  const isLate = isToday && clock.minute >= minutes(ticket.end);
+  const isLate = isToday && clock.minute >= minutes(arrivalHours.end);
   return {
     id: ticket.id,
     label: ticket.label,
@@ -346,10 +296,10 @@ export function checkIn(state, token, note, clock = cairoNow(), { admitLate = fa
   requireCondition(ticket.status !== 'replaced', 'This ticket was replaced by a newer reservation and cannot be used for check-in.', 409);
   requireCondition(ticket.status !== 'cancelled', 'This reservation was cancelled and cannot be used for check-in.', 409);
   requireCondition(ticket.status === 'booked', 'This ticket has already been checked in.', 409);
-  const isLate = clock.minute >= minutes(ticket.end);
+  const isLate = clock.minute >= minutes(arrivalHours.end);
   if (isLate && !admitLate) {
     throw Object.assign(
-      new Error('This reservation’s arrival window has ended. Choose Admit late arrival to add them to the live queue.'),
+      new Error('Visiting hours have ended. Choose Admit late arrival to add them to the live queue.'),
       {
         status: 409,
         code: 'LATE_ARRIVAL',

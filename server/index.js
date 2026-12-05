@@ -8,13 +8,13 @@ import { createAuth, publicUser } from './auth.js';
 import { mountAdmin } from './admin.js';
 import { mountAdmissions } from './admissions.js';
 import { linkedMemberships, verifiedStudentEmail } from './admissions-membership.js';
-import { defaultSettings, getService, serviceCatalog } from './service-catalog.js';
+import { getService, serviceCatalog } from './service-catalog.js';
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
 import { brandImageUrl } from './media.js';
 import { mountOperations } from './operations.js';
-import { availability, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms } from './queue.js';
+import { arrivalHours, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms } from './queue.js';
 
 export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
   const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
@@ -128,10 +128,10 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   });
   const serviceAvailability = (state, key, user) => {
     const now = queueClock();
-    return { day: now.day, settings: state.settings[key] ?? defaultSettings, slots: availability(state, key, now),
+    return { day: now.day, settings: arrivalHours,
       bookingDays: bookingDays(now).map(day => ({
         day: day.day,
-        slots: availability(state, key, day),
+        remaining: remainingDayCapacity(state, key, day),
         ...(user && { bookingState: dayBookingState(state, user, key, day.day, now) }),
       })),
       rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day) };
@@ -188,7 +188,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       requireCondition(ticket, 'Ticket not found.', 404);
       if (ticket.status === 'cancelled') return;
       requireCondition(ticket.status === 'booked' && ticket.day >= queueClock().day, 'Only upcoming reservations can be cancelled before check-in.', 409);
-      requireCondition(ticket.day === req.body.day && ticket.start === req.body.start, 'Your reservation changed. Review the updated time and try again.', 409);
+      requireCondition(ticket.day === req.body.day && ticket.start === req.body.start, 'Your reservation changed. Review the updated date and try again.', 409);
       ticket.status = 'cancelled';
       ticket.cancelledAt = Date.now();
     });
@@ -209,11 +209,9 @@ export async function createApp(env = process.env, { store: injectedStore, accou
         (item.day === ticket.day || (item.status === 'booked' && item.day >= now.day)),
       );
       requireCondition(!conflict, 'You already have another active reservation for this service.', 409);
-      const slot = availability(state, ticket.service, { day: ticket.day, minute: 0 }).find(item =>
-        item.start === ticket.start && item.end === ticket.end);
-      requireCondition(slot?.remaining, 'That arrival window is no longer available.', 409);
-      const [hours, minutes] = slot.end.split(':').map(Number);
-      requireCondition(ticket.day !== now.day || now.minute < hours * 60 + minutes, 'That arrival window has ended.', 409);
+      requireCondition(remainingDayCapacity(state, ticket.service, { day: ticket.day, minute: 0 }), 'That arrival day is no longer available.', 409);
+      const [hours, minutes] = arrivalHours.end.split(':').map(Number);
+      requireCondition(ticket.day !== now.day || now.minute < hours * 60 + minutes, 'Visiting hours have ended.', 409);
       ticket.status = 'booked';
       delete ticket.cancelledAt;
     });
@@ -226,7 +224,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     requireCondition(ticket.status !== 'cancelled', 'This reservation was cancelled.', 409);
     requireCondition(ticket.status === 'booked' && ticket.day >= queueClock().day, 'This arrival QR pass is no longer active.', 409);
     res.set('Cache-Control', 'no-store');
-    res.type('png').send(await renderTicketQr(ticket.token, ticket));
+    res.type('png').send(await renderTicketQr(ticket.token, ticket.day));
   });
   api.get('/push', (req, res) => res.json({ alias: push.alias(req.user.id) }));
   mountOperations(api, { queueClock, requireRole, push, deliverNotices });

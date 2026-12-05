@@ -2,6 +2,8 @@
 
 React and Express application for MIU arrival reservations, separate service queues and staff operations.
 
+Visitors choose a date and can arrive from 8:30 AM to 3:00 PM Cairo time. Capacity is set per service per day. The ticket QR carries the booked date and a unique code, and changing the date invalidates the previous pass.
+
 ## Run locally
 
 Requires Node.js 22.13+, npm and a configured database. Fill in `.env` before starting.

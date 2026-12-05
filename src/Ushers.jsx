@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, CheckCircle2, Clock3, MapPin, ScanLine, Search, Upload, UserRound } from 'lucide-react';
-import { api, date, windowLabel } from './api.js';
+import { Camera, CameraOff, CheckCircle2, CalendarDays, MapPin, ScanLine, Search, Upload, UserRound } from 'lucide-react';
+import { api, date } from './api.js';
 import { decodeMiuCircleCode } from './circle-decoder.js';
 import { ErrorNote, Section } from './components.jsx';
 import VisitFields from './VisitFields.jsx';
@@ -302,7 +302,7 @@ export function Arrival({ submit, services = [] }) {
           <dl className="scanned-ticket-meta">
             <div><dt>Service</dt><dd>{preview.serviceName}</dd></div>
             <div><dt>Location</dt><dd><MapPin size={14} /> {preview.room}</dd></div>
-            <div><dt>Window</dt><dd><Clock3 size={14} /> {date(preview.day)} · {windowLabel(preview.start, preview.end)}</dd></div>
+            <div><dt>Arrival day</dt><dd><CalendarDays size={14} /> {date(preview.day)}</dd></div>
             {preview.education && <div><dt>System</dt><dd>{preview.education}</dd></div>}
             {preview.fileRequirement && <div><dt>File preparation</dt><dd>{preview.fileRequirement}</dd></div>}
           </dl>
@@ -335,7 +335,7 @@ export function Arrival({ submit, services = [] }) {
 
       {(needsLateAdmission || lateCandidate) && (
         <div className="late-arrival-box" role="alert">
-          <p className="muted">{lateCandidate?.message || 'This ticket is past its arrival window.'}</p>
+          <p className="muted">{lateCandidate?.message || 'Visiting hours have ended.'}</p>
           <div className="late-arrival-actions">
             <button type="button" className="button primary" disabled={busy} onClick={() => verifyCheckIn({ admitLate: true })}>
               {busy ? 'Admitting…' : 'Admit late arrival'}
