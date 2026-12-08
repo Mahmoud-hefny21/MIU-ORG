@@ -8,14 +8,14 @@ import { createAuth, publicUser } from './auth.js';
 import { mountAdmin } from './admin.js';
 import { mountAdmissions } from './admissions.js';
 import { linkedMemberships, verifiedStudentEmail } from './admissions-membership.js';
-import { getService, serviceCatalog } from './service-catalog.js';
+import { getService, serviceCatalog, staffServiceByRole } from './service-catalog.js';
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
 import { canReleaseQueueNumber, canRestoreQueueNumber } from './queue-numbering.js';
 import { brandImageUrl } from './media.js';
 import { mountOperations } from './operations.js';
-import { arrivalHours, arrivalQrExpired, arrivalRoomClosed, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms } from './queue.js';
+import { arrivalHours, arrivalQrExpired, arrivalRoomClosed, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms, setStaffDuty } from './queue.js';
 import { customerProfile, saveCustomerProfile } from './customer-profile.js';
 import { formatMiuId, miuIdFromLogin } from '../src/miu-id.js';
 
@@ -93,6 +93,17 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     res.json({ user: await sessionView(user) });
   });
   api.post('/session/logout', async (req, res) => {
+    const user = await auth.read(req);
+    if (user && Object.hasOwn(staffServiceByRole, user.role)) {
+      await store.change(state => {
+        const now = queueClock();
+        requireCondition(!state.tickets.some(ticket => ticket.day === now.day && ticket.status === 'called' && ticket.staffId === user.id),
+          'Finish, hold or transfer your current student before signing out.', 409);
+        for (const [service, staff] of Object.entries(state.activeStaff ?? {})) {
+          if (staff[user.id] && getService(state, service)) setStaffDuty(state, service, user, false, Date.now(), null, now.day, now);
+        }
+      });
+    }
     await auth.logout(req, res);
     res.json({ ok: true });
   });
@@ -132,7 +143,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       ...(visit?.studentId && { studentId: formatMiuId(visit.studentId) }),
       ...(visit && { visit }),
       ...(note && { note }),
-      ...queueStatus(state, service, day, ticket),
+      ...queueStatus(state, service, day, ticket, undefined, now),
     };
   };
 
@@ -155,10 +166,10 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       }));
     return { day: now.day, closedToday, settings: arrivalHours,
       bookingDays: days,
-      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day),
+      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day, null, null, now),
       // Each room has its own staff and line, so the page shows the wait for the room the student's system goes to.
       roomQueues: key === 'registrar'
-        ? Object.fromEntries([...new Set(Object.values(rooms))].map(room => [room, queueStatus(state, key, now.day, null, room)])) : null };
+        ? Object.fromEntries([...new Set(Object.values(rooms))].map(room => [room, queueStatus(state, key, now.day, null, room, now)])) : null };
   };
   function customerWorkspaceRole(req) {
     const { role } = req.params;

@@ -83,6 +83,7 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
   assert.equal((await oob('/operations/reschedule/lookup', { code: ticket.token })).status, 200);
   assert.equal((await stranger('/operations/reschedule/lookup', { code: ticket.token })).status, 404);
   const visit = { studentId: '00029', firstName: 'Sample', secondName: 'Visitor', major: 'Pharmacy', purpose: 'Documents' };
+  assert.equal((await inside('/operations/check-in', { code: ticket.token, visit })).status, 403, 'a room task does not scan');
   await json(await outside('/operations/check-in', { code: ticket.token, visit }));
   assert.equal((await json(await inside('/operations'))).handoffs[0].visit.studentId, '00029');
   assert.equal((await json(await oob('/operations'))).handoffs.length, 0);
@@ -110,14 +111,14 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
   await json(await configure('Room OOB', 6000, 6000, 'O'));
   const input = { service: 'registrar', education: 'Egyptian Thanaweya Amma', visit: { ...visit, studentId: '00735' }, requestId: randomUUID() };
   assert.equal((await stranger('/operations/walk-ins', input)).status, 403);
+  // Room ushers prepare files and reschedule; scanning and walk-ins are for outside ushers.
   const roomAccess = await json(await inside('/operations'));
-  assert.equal(roomAccess.canWalkIn, true);
-  assert.equal(roomAccess.canCheckIn, true);
-  assert.equal(roomAccess.canEditVisits, false);
+  assert.deepEqual([roomAccess.canWalkIn, roomAccess.canCheckIn, roomAccess.canEditVisits, roomAccess.canReschedule], [false, false, false, true]);
+  assert.equal((await inside('/operations/walk-ins', input)).status, 403);
   assert.equal((await inside('/operations/handoff/' + ticket.id + '/details', { purpose: 'x' }, 'PUT')).status, 403);
-  const walkIn = await json(await inside('/operations/walk-ins', input), 201);
+  const walkIn = await json(await outside('/operations/walk-ins', input), 201);
   assert.equal(walkIn.label, 'O6000');
-  assert.equal((await json(await inside('/operations/walk-ins', input), 201)).id, walkIn.id);
+  assert.equal((await json(await outside('/operations/walk-ins', input), 201)).id, walkIn.id);
   const transferPath = '/operations/transfers/' + ticket.id;
   assert.equal((await leader(transferPath, { room: 'Room OOB' })).status, 409);
   assert.equal((await json(await applicant('/tickets')))[0].label, 'R001');

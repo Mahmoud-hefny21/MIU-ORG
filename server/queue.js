@@ -52,7 +52,7 @@ function replaceTicketQr(state, ticket) {
 
 function bookingsOnOtherDays(state, user, key, day, now) {
   return state.tickets.filter(ticket => ticket.accountId === user.id && ticket.service === key &&
-    ticket.status === 'booked' && ticket.day >= now.day && ticket.day !== day);
+    ticket.status === 'booked' && ticket.day !== day && !arrivalQrExpired(state, ticket, now));
 }
 
 export function dayBookingState(state, user, key, day, now = cairoNow()) {
@@ -189,11 +189,12 @@ function comparePriority(a, b) {
 }
 
 // Staff in a room call only that room's tickets, so a ticket waits in its own room's queue.
-export function queueStatus(state, key, day, ticket, room = ticket?.room ?? null) {
+export function queueStatus(state, key, day, ticket, room = ticket?.room ?? null, clock) {
   const tickets = queueItems(state, key, day, room);
   const current = tickets.filter(item => item.status === 'called');
   // Booked students count too: they are called by booking order, so an earlier booking that arrives later still goes first.
-  const waiting = tickets.filter(item => ['booked', 'checked_in'].includes(item.status));
+  const waiting = tickets.filter(item => item.status === 'checked_in' ||
+    (item.status === 'booked' && (!clock || !arrivalQrExpired(state, item, clock))));
   const completed = tickets.filter(item => item.finishedAt && item.calledAt).sort((a, b) => a.finishedAt - b.finishedAt);
   const sample = completed.slice(-20);
   const average = sample.length ? sample.reduce((sum, item) => sum + (item.finishedAt - item.calledAt), 0) / sample.length / 60_000 : 5;

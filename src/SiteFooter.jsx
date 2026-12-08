@@ -1,5 +1,6 @@
 import { ChevronDown, Mail, MapPin, Phone, Printer } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { BrandLogo } from './components.jsx';
 
 const mobileNumbers = [
   '01006069898',
@@ -40,7 +41,7 @@ export default function SiteFooter({ theme, home }) {
       <div className="footer-main">
         <a className="brand footer-brand" href={home} aria-label="MIU Smart Queue home">
           <span className="footer-logo">
-            <img src={theme === 'dark' ? '/brand/miu-logo-white.png' : '/brand/miu-logo-color.webp'} alt="" />
+            <BrandLogo theme={theme} fallback="" />
           </span>
           <span><strong>Misr International University</strong><small>MIU Smart Queue</small></span>
         </a>

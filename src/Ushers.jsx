@@ -208,7 +208,8 @@ export function Arrival({ submit, services = [] }) {
           return true;
         }
         setLateCandidate(null);
-        return false;
+        setScanError(error.message);
+        return true;
       },
     });
     setBusy(false);

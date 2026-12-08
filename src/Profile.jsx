@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, Building2, ChevronDown, ChevronRight, ClipboardCheck, Headphones, LayoutGrid, ListOrdered, LogOut, MapPin, ScanLine, Ticket, UserRound, UsersRound, X } from 'lucide-react';
-import { CampusPhoto, ErrorNote, useData } from './components.jsx';
+import { CampusPhoto, ErrorNote, useData, useMenuDialog } from './components.jsx';
 import { roleLabels } from './role-labels.js';
 import { api } from './api.js';
 import CustomerDetailsFields from './CustomerDetails.jsx';
@@ -77,17 +77,7 @@ export function AccountMenu({ user, logout, enablePush }) {
     return adminMenuGroups.find(group => group.items.some(item => item.href === here))?.id ?? 'admin';
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = event => { if (event.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const dialogRef = useMenuDialog(open, setOpen);
 
   return <>
     <button
@@ -103,7 +93,7 @@ export function AccountMenu({ user, logout, enablePush }) {
     {open && createPortal(
       <>
         <div className="mobile-menu-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
-        <div className="account-sheet" role="dialog" aria-modal="true" aria-label="Account menu">
+        <div className="account-sheet" ref={dialogRef} role="dialog" aria-modal="true" aria-label="Account menu">
           <div className="mobile-menu-header">
             <div className="account-sheet-user">
               <Avatar user={user} />

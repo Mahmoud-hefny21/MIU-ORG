@@ -49,6 +49,12 @@ test('team leaders can neither appoint managers nor manage a different team', ()
   assert.equal(changeMembership(state, office, { ...seniorStar, role: 'assistant' }, clock).role, 'assistant');
   assert.throws(() => admissionsOverview(state, student('outsider@miuegypt.edu.eg'), clock), { status: 403 });
   assert.throws(() => changeMembership(state, office, { ...input, email: 'other@miuegypt.edu.eg' }, clock), { status: 409 });
+  // The role list offers only "Senior Usher"; saving a starred senior with it must not remove the star.
+  const fresh = fixture();
+  const star = changeMembership(fresh.state, fresh.leader, { ...fresh.input, role: 'senior_star' }, clock);
+  const kept = changeMembership(fresh.state, fresh.leader, { ...star, role: 'senior', name: 'Renamed' }, clock);
+  assert.equal(kept.role, 'senior_star');
+  assert.equal(changeMembership(fresh.state, fresh.leader, { ...kept, role: 'junior' }, clock).role, 'junior');
 });
 
 test('membership import validates rows, stages removals and safely repeats', async () => {

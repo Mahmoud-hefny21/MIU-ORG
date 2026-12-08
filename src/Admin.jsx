@@ -251,7 +251,7 @@ function Overview() {
 
   return <section className="admin-content dashboard-overview">
     <DashboardHeading
-      title="Administration Overview"
+      title="Administrator Dashboard"
       subtitle="Central control center for queues, bookings, services, rooms, team, and system"
       icon={ChartNoAxesColumn}
     />

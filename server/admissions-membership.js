@@ -139,7 +139,8 @@ export function changeMembership(state, user, input, clock, accounts = [], renew
   const earnStar = Boolean(renewalYear && active && previous?.active &&
     ['senior', 'senior_star'].includes(previous.role) && ['senior', 'senior_star'].includes(role) &&
     (previous.renewalYear ?? 0) < renewalYear);
-  if (earnStar || (renewalYear && previous?.role === 'senior_star' && role === 'senior')) role = 'senior_star';
+  // The ★ is a badge, not a role picked by hand: a starred senior saved as Senior keeps it.
+  if (earnStar || (previous?.role === 'senior_star' && role === 'senior')) role = 'senior_star';
   const starCount = (previous?.starCount ?? Number(previous?.role === 'senior_star')) + Number(earnStar);
   if (previous && previous.name === name && previous.studentId === studentId && previous.active === active && previous.role === role &&
     !earnStar && (previous.studyYear ?? '') === studyYear && Object.entries(profile).every(([field, value]) => (previous[field] ?? '') === value)) return previous;
@@ -169,6 +170,7 @@ export function admissionsOverview(state, user, clock) {
   const reportScopes = [...new Map(data.memberships.filter(member => managedTeams.has(member.teamId))
     .map(({ teamId, seasonId }) => [teamId + ':' + seasonId, { teamId, seasonId }])).values()];
   return {
+    ownRoles: [...new Set(current.map(member => member.role))],
     teams: data.teams.filter(team => teamIds.has(team.id)),
     seasons: data.seasons.filter(season => current.some(member => member.seasonId === season.id) || reportScopes.some(scope => scope.seasonId === season.id)),
     managedScopes: managed.map(({ teamId, seasonId }) => ({ teamId, seasonId })),

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, CalendarDays, Check, ChevronRight, Clock3, Download, Headphones, MapPin, QrCode, RotateCcw, Ticket, X, XCircle } from 'lucide-react';
 import { api, date, reservationRequestId, windowLabel } from './api.js';
 import { showSavedToast } from './toast.js';
+import { roleLabels } from './role-labels.js';
 import CustomerDetailsFields, { detailsComplete, detailsSummary } from './CustomerDetails.jsx';
 import { CampusPhoto, ErrorNote, ErrorScreen, Hours, LoadingScreen, Section, serviceIcons, serviceNames, useData } from './components.jsx';
 
@@ -226,12 +227,12 @@ export function Booking({ service, showBooking, workspaceRole }) {
                 {queue.nowServing ? (
                   <strong>{queue.nowServing}</strong>
                 ) : (
-                  <span className="queue-compact-idle">Queue not started yet</span>
+                  <span className="queue-compact-idle">{data.closedToday ? 'Closed for today' : 'Queue not started yet'}</span>
                 )}
               </div>
               <dl className="queue-compact-stats">
                 <div><dt>Ahead of you</dt><dd>{queue.peopleAhead}</dd></div>
-                <div><dt>Est. wait</dt><dd>{data.closedToday ? 'Closed today' : queue.staffWorking || queue.nowServing ? queue.estimatedMinutes + ' min' : 'Pending'}</dd></div>
+                <div><dt>Est. wait</dt><dd>{data.closedToday ? 'Closed' : queue.staffWorking || queue.nowServing ? queue.estimatedMinutes + ' min' : 'Pending'}</dd></div>
                 <div><dt>{service.id === 'advising' ? 'Advisors' : 'Staff'}</dt><dd>{queue.staffWorking ?? 0}</dd></div>
               </dl>
             </div>
@@ -296,7 +297,7 @@ export function Booking({ service, showBooking, workspaceRole }) {
                 <p className="booking-active-note">
                   {bookingState.ticketStatus === 'completed'
                     ? 'This visit is already completed for today.'
-                    : bookingState.ticketStatus === 'checked_in' || bookingState.ticketStatus === 'called'
+                    : ['checked_in', 'called', 'skipped'].includes(bookingState.ticketStatus)
                       ? 'You are checked in. Open your ticket to track your turn.'
                       : 'You already have a reservation for this day. Open your QR pass or pick another day above.'}
                 </p>
@@ -402,16 +403,19 @@ const statuses = { booked: 'Confirmed', checked_in: 'Checked in', called: 'Now s
 const inactive = ticket => ['replaced', 'cancelled'].includes(ticket.status);
 const expiredBooking = (ticket, today) => ticket.status === 'booked' && (ticket.qrExpired || ticket.day < today);
 const checkInClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', hour12: true });
-export function Tickets({ focused, workspaceRole }) {
+export function Tickets({ focused: focusedId, workspaceRole }) {
   const { data, error, reload } = useData(customerTicketsPath(workspaceRole), 10000);
   const [past, setPast] = useState(false);
   const [cancelError, setCancelError] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(null);
-  const active = focused ? data?.find(ticket => ticket.id === focused && ticket.status !== 'cancelled') : null;
+  const [dismissedTicket, setDismissedTicket] = useState(null);
+  const focused = dismissedTicket?.id === focusedId ? null : focusedId;
+  const active = focused ? data?.find(ticket => ticket.id === focused) : null;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo' }).format(new Date());
-  const focusedExpired = Boolean(active && expiredBooking(active, today));
-  const tickets = data?.filter(ticket => ticket.status !== 'cancelled' && !expiredBooking(ticket, today));
+  const focusedUnavailable = Boolean(active && (active.status === 'cancelled' || expiredBooking(active, today)));
+  const tickets = data?.filter(ticket => ticket.status !== 'cancelled' && !expiredBooking(ticket, today) &&
+    !(dismissedTicket?.cancelled && dismissedTicket.id === ticket.id));
   const isPastTicket = ticket => ['completed', 'no_show'].includes(ticket.status) || inactive(ticket) || ticket.day < today;
   const hasArrivalPass = ticket => ticket.status === 'booked' && !expiredBooking(ticket, today);
   const closed = active && isPastTicket(active);
@@ -421,10 +425,10 @@ export function Tickets({ focused, workspaceRole }) {
   const visibleTickets = tickets?.filter(ticket => isPastTicket(ticket) === past);
 
   useEffect(() => {
-    if (focusedExpired) window.location.replace(customerTicketsLink(workspaceRole));
-  }, [focusedExpired, workspaceRole]);
+    if (focusedUnavailable) window.location.replace(customerTicketsLink(workspaceRole));
+  }, [focusedUnavailable, workspaceRole]);
 
-  if (focusedExpired) return null;
+  if (focusedUnavailable) return null;
 
   return <div className="workspace service-detail-page">
     <header className="panel service-hub-head">
@@ -633,12 +637,15 @@ export function Tickets({ focused, workspaceRole }) {
         setCancelError('');
         try {
           await api('/tickets/' + target.id + '/cancel', 'POST', { day: target.day, start: target.start });
+          window.history.replaceState(window.history.state, '', customerTicketsLink(workspaceRole));
+          setDismissedTicket({ id: target.id, cancelled: true });
           showSavedToast({
             title: `Ticket ${target.label} cancelled`,
             undoLabel: 'Undo',
             onUndo: async () => {
               try {
                 await api('/tickets/' + target.id + '/restore', 'POST', {});
+                setDismissedTicket({ id: target.id, cancelled: false });
                 setCancelError('');
                 reload();
                 showSavedToast({ title: `Ticket ${target.label} restored` });
@@ -659,7 +666,7 @@ export function Tickets({ focused, workspaceRole }) {
   </div>;
 }
 
-export function CustomerHome({ campusImage, workspaceRole }) {
+export function CustomerHome({ campusImage, workspaceRole, role = workspaceRole }) {
   const { data: tickets, error: ticketError } = useData(customerTicketsPath(workspaceRole), 10000);
   const { data: services, error: serviceError } = useData(customerServicesPath(workspaceRole));
   const reservationList = useRef(null);
@@ -673,8 +680,8 @@ export function CustomerHome({ campusImage, workspaceRole }) {
     <section className="customer-banner">
       <CampusPhoto url={campusImage} caption={false} />
       <div className="customer-banner-copy">
-        <span className="hero-badge">{workspaceRole ? `MIU Smart Queue · ${workspaceRole === 'student' ? 'Student' : 'Applicant'}` : 'MIU Smart Queue'}</span>
-        <h1>Book your visit. <em>Track your turn.</em></h1>
+        <span className="hero-badge">MIU Smart Queue</span>
+        <h1>{roleLabels[role]} Dashboard</h1>
         <p>Choose an arrival day and keep your queue ticket ready.</p>
         <div className="hero-meta">
           <span className="hero-meta-item"><Clock3 size={14} /> 8:30 AM – 3:00 PM · Egypt time</span>

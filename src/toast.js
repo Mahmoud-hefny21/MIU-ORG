@@ -75,9 +75,6 @@ export function describeSavedMutation(path, method, body, result) {
   if (clean === '/admissions/corrections/review') {
     return { title: 'Review saved', actionLabel: 'View saved' };
   }
-  if (clean === '/admissions/coverage') {
-    return { title: 'Coverage saved', actionLabel: 'View saved' };
-  }
   if (clean === '/admissions/events') {
     return { title: body?.published ? 'Event published & saved' : 'Event saved', actionLabel: 'View saved' };
   }

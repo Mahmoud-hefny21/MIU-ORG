@@ -620,8 +620,6 @@
     .admin-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 
-  /* ── KPI Summary & Stat Cards ────────────────────────────────────── */
-
   /* ── Service Activity Cards ──────────────────────────────────────── */
   .dashboard-card-head {
     display: flex;
@@ -639,8 +637,6 @@
     color: var(--ink);
   }
   .dashboard-card-head h3 svg { color: var(--brand); flex: 0 0 auto; }
-
-  /* ── Accounts by Role Grid ───────────────────────────────────────── */
 
   /* ── Accounts Directory View ─────────────────────────────────────── */
   .admin-account-list { display: grid; gap: 8px; margin-top: 12px; }
@@ -666,20 +662,10 @@
 
   /* ── Full-Width Edge-to-Edge Desktop Admin Shell ─────────────────── */
   @media (min-width: 1025px) {
-    body:has(.admin-workspace) .top .shell {
-      max-width: none;
-      width: 100%;
-      padding-inline: clamp(18px, 2.4vw, 36px);
-    }
     body:has(.admin-workspace) main.shell {
       max-width: none;
       width: 100%;
       padding: 0;
-    }
-    body:has(.admin-workspace) .site-footer .shell {
-      max-width: none;
-      width: 100%;
-      padding-inline: clamp(18px, 2.4vw, 36px);
     }
     main.shell:has(.admin-workspace) > .error,
     main.shell:has(.admin-workspace) > [role="status"]:not(.pill) {
@@ -881,6 +867,7 @@
       border: 1px solid var(--line);
       border-radius: 999px;
       box-shadow: var(--login-shadow);
+      transition: transform 220ms cubic-bezier(.2, .6, .3, 1), opacity 180ms ease;
     }
     .admin-navigation .nav-mobile-overflow { display: none; }
     .admin-navigation .nav-label-full { display: none; }
@@ -919,16 +906,10 @@
       color: var(--accent);
     }
     body:has(.admin-navigation) { scroll-padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
-    .admin-navigation {
-      transition: transform 220ms cubic-bezier(.2, .6, .3, 1), opacity 180ms ease;
-    }
     body.hide-bottom-nav .admin-navigation {
       transform: translateY(calc(100% + 24px));
       opacity: 0;
       pointer-events: none;
     }
   }
-}
-
-@layer app {
 }

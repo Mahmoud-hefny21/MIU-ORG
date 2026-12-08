@@ -2,7 +2,7 @@ import { admissionsData, admissionsOverview, canManageTeam, canOverseeAdmissions
   recordAdmissionsChange } from './admissions-membership.js';
 import { confirmMembershipImport, membershipTemplate, previewMembershipImport } from './admissions-import.js';
 import { requireCondition } from './queue.js';
-import { createTask, updateTask, grantCoverage, markHere, markPresence, requestCorrection, reviewCorrection, saveBackup, saveBatch, saveDailyTasks, schedulingOverview } from './admissions-scheduling.js';
+import { createTask, updateTask, markHere, markPresence, requestCorrection, reviewCorrection, saveBackup, saveBatch, saveDailyTasks, schedulingOverview } from './admissions-scheduling.js';
 import { memberActivity, memberActivityReport } from './admissions-activity.js';
 import { attendanceWorkbook } from './admissions-attendance-report.js';
 import { operationsAccess } from './admissions-operation-access.js';
@@ -158,7 +158,7 @@ export function mountAdmissions(api, clock, deliverNotices) {
     res.attachment('miu-admissions-attendance.xlsx').send(Buffer.from(report));
   });
   const schedulingActions = {
-    batches: saveBatch, tasks: createTask, 'tasks/update': updateTask, schedules: saveDailyTasks, coverage: grantCoverage,
+    batches: saveBatch, tasks: createTask, 'tasks/update': updateTask, schedules: saveDailyTasks,
     'attendance/self': markHere, 'attendance/here': markHere, 'attendance/mark': markPresence, backups: saveBackup,
     'corrections/request': requestCorrection, 'corrections/review': reviewCorrection,
     announcements: postAnnouncement, events: saveEvent, 'events/attendance': recordEventDay,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
 import { changeMembership, createSeason, createTeam } from '../server/admissions-membership.js';
 import { attendanceWorkbook } from '../server/admissions-attendance-report.js';
-import { createTask, expectedMembers, grantCoverage, markHere, markPresence, operationalCapabilities, requestCorrection,
+import { createTask, expectedMembers, markHere, taskTools, markPresence, operationalCapabilities, requestCorrection,
   reviewCorrection, saveBackup, saveBatch, saveDailyTasks, schedulingOverview, updateTask } from '../server/admissions-scheduling.js';
 import { memberActivity } from '../server/admissions-activity.js';
 import { admissionsOverview } from '../server/admissions-membership.js';
@@ -30,7 +30,7 @@ function createFixture() {
   return { state, scope, leader, usher, senior, outside, inside };
 }
 
-test('drafts, schedule revisions, I\'m here attendance, leader marking and coverage obey daily rules', async () => {
+test('drafts, schedule revisions, I\'m here attendance, leader marking obey daily rules', async () => {
   const { state, scope, leader, usher, senior, outside, inside } = createFixture();
   const members = [usher.membership.id, leader.membership.id];
   saveBatch(state, leader.user, { ...scope, name: 'Batch 1', start: clock.day, end: '2026-07-23', members, revision: 0,
@@ -51,7 +51,7 @@ test('drafts, schedule revisions, I\'m here attendance, leader marking and cover
   assert.throws(() => save(1, true), { status: 409 });
   // Publishing assigns the task but does not count as attendance.
   assert.equal(schedulingOverview(state, usher.user, clock).attendance.length, 0);
-  assert.deepEqual([...operationalCapabilities(state, usher.user, day)], ['outside']);
+  assert.deepEqual([...operationalCapabilities(state, usher.user, day)], ['scan', 'walk_in', 'desk']);
   const here = markHere(state, usher.user, scope, clock);
   assert.equal(markHere(state, usher.user, scope, clock).at, here.at);
   assert.equal(schedulingOverview(state, usher.user, clock).attendance.length, 1);
@@ -70,9 +70,6 @@ test('drafts, schedule revisions, I\'m here attendance, leader marking and cover
   assert.equal(schedulingOverview(state, usher.user, clock).attendance.length, 0);
   markPresence(state, leader.user, { ...scope, memberId: senior.membership.id, day, present: true }, clock);
   assert.equal(schedulingOverview(state, senior.user, clock).attendance[0].sources[0].markedBy, leader.user.id);
-  grantCoverage(state, leader.user, { ...scope, memberId: usher.membership.id, capability: 'outside', active: true }, clock);
-  assert.equal(schedulingOverview(state, usher.user, clock).attendance.length, 0);
-  assert.deepEqual([...operationalCapabilities(state, usher.user, day)], ['outside']);
   assert.equal(operationalCapabilities(state, usher.user, '2026-07-13').size, 0);
 
   const correction = requestCorrection(state, usher.user, { memberId: usher.membership.id, day, present: true, reason: 'Missing' }, clock);
@@ -108,7 +105,6 @@ test('a backup runs the day for the chosen dates without roster or planning righ
   assert.throws(() => saveBackup(state, leader.user, { ...scope, memberId: usher.membership.id, start: day, end: day }, clock), { status: 409 });
   assert.deepEqual(admissionsOverview(state, usher.user, clock).backupScopes, [scope]);
   publish(usher.user, 0);
-  grantCoverage(state, usher.user, { ...scope, memberId: senior.membership.id, capability: 'room_007', active: true }, clock);
   markPresence(state, usher.user, { ...scope, memberId: senior.membership.id, day, present: true }, clock);
   markHere(state, usher.user, scope, clock);
   assert.ok(schedulingOverview(state, usher.user, clock).schedules[0].draft);
@@ -157,8 +153,15 @@ test('leaders change a task tool and everyone on the task gets it at once', () =
   assert.throws(() => updateTask(state, leader.user, { ...scope, id: inside.id, capability: 'nowhere' }, clock), { status: 400 });
   assert.throws(() => updateTask(state, leader.user, { ...scope, id: inside.id, name: 'outside' }, clock), { status: 409 });
   updateTask(state, leader.user, { ...scope, id: inside.id, capability: 'outside' }, clock);
-  assert.deepEqual([...operationalCapabilities(state, usher.user, clock.day)], ['outside']);
-  assert.deepEqual([...operationalCapabilities(state, senior.user, clock.day)], ['outside']);
-  updateTask(state, leader.user, { ...scope, id: inside.id, capability: '' }, clock);
+  assert.deepEqual([...operationalCapabilities(state, usher.user, clock.day)], ['scan', 'walk_in', 'desk']);
+  assert.deepEqual([...operationalCapabilities(state, senior.user, clock.day)], ['scan', 'walk_in', 'desk']);
+  // The leader picks exactly the tools a task gives: here walk-ins and Room 007, no scanning.
+  updateTask(state, leader.user, { ...scope, id: inside.id, tools: ['walk_in', 'room_007', 'walk_in'] }, clock);
+  assert.deepEqual([...operationalCapabilities(state, usher.user, clock.day)], ['walk_in', 'room_007']);
+  assert.throws(() => updateTask(state, leader.user, { ...scope, id: inside.id, tools: ['scan', 'nowhere'] }, clock), { status: 400 });
+  updateTask(state, leader.user, { ...scope, id: inside.id, tools: [] }, clock);
   assert.equal(operationalCapabilities(state, usher.user, clock.day).size, 0);
+  // A task saved with the old single tool keeps what it gave.
+  state.admissions.tasks.push({ id: 'old', ...scope, name: 'Old desk', capability: 'outside' });
+  assert.deepEqual(taskTools(state.admissions.tasks.at(-1)), ['scan', 'walk_in', 'desk']);
 });

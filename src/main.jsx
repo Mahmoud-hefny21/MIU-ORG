@@ -1,11 +1,11 @@
 import React, { Component, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Download, Headphones, Home, LayoutGrid, LogOut, Moon, Sun, Ticket, UserRound, UsersRound } from 'lucide-react';
+import { Headphones, Home, LayoutGrid, LogOut, Moon, Sun, Ticket, UserRound, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
 import './styles.css';
 import { api } from './api.js';
 import { getPush } from './integrations.js';
-import { ErrorNote, ErrorScreen, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
+import { BrandLogo, ErrorNote, ErrorScreen, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
 import { customerServicesLink, customerTicketsLink } from './Customer.jsx';
@@ -57,7 +57,6 @@ function App() {
   const [pushSdk, setPushSdk] = useState(null);
   const [offerPush, setOfferPush] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
-  const [install, setInstall] = useState(null);
   const route = readRoute(window.location.pathname);
   const isCustomer = ['applicant', 'student'].includes(user?.role);
   const workspaceRole = user?.role === 'admin' && route.area === 'staff' && ['student', 'applicant'].includes(route.detail)
@@ -95,17 +94,6 @@ function App() {
     load();
     return () => { active = false; clearTimeout(timer); };
   }, [startupAttempt]);
-  useEffect(() => {
-    const canInstall = event => { event.preventDefault(); setInstall(event); };
-    const installed = () => setInstall(null);
-    window.addEventListener('beforeinstallprompt', canInstall);
-    window.addEventListener('appinstalled', installed);
-    return () => {
-      window.removeEventListener('beforeinstallprompt', canInstall);
-      window.removeEventListener('appinstalled', installed);
-    };
-  }, []);
-
   useEffect(() => {
     if (!config?.pushAppId || !isCustomer || !window.isSecureContext || !('Notification' in window)) return;
     let active = true;
@@ -149,8 +137,8 @@ function App() {
   async function logout() {
     setNotice('');
     try {
-      if (pushSdk) await pushSdk.logout().catch(() => {});
       await api('/session/logout', 'POST');
+      if (pushSdk) await pushSdk.logout().catch(() => {});
       window.location.replace('/');
     } catch (error) { setNotice(error.message); }
   }
@@ -160,10 +148,9 @@ function App() {
   return <>
     <header className="top"><div className="shell top-inner">
       <a className="brand" href={home} aria-label="MIU Smart Queue home">
-        <img src={theme === 'dark' ? '/brand/miu-logo-white.png' : '/brand/miu-logo-color.webp'} alt="" />
+        <BrandLogo theme={theme} />
       </a>
       <div className="top-actions">
-        {install && <button className="icon-button" aria-label="Install app" title="Install app" onClick={async () => { await install.prompt(); setInstall(null); }}><Download size={19} /></button>}
         <button className="icon-button" aria-label={'Switch to ' + (theme === 'dark' ? 'light' : 'dark') + ' mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button>
         {(hasCustomerNav || user?.role === 'admin') && <AccountMenu
           user={user} logout={logout} enablePush={pushSdk ? enablePush : null}

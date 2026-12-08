@@ -57,9 +57,9 @@ test('new applicant usernames follow first name + year + ID', async () => {
 
 test('usher roles read from Excel by key, new label or old label', async () => {
   const { membershipRoleFromText, membershipRoleLabels } = await import('../src/role-labels.js');
-  assert.equal(membershipRoleLabels.leader, 'Leader Admission Usher');
+  assert.equal(membershipRoleLabels.leader, 'Team Leader');
   for (const [text, key] of [['leader', 'leader'], ['Leader Admission Usher', 'leader'], ['Assistant Team Leader Usher', 'assistant'],
-    ['Team Leader Assistant', 'assistant'], ['Junior Usher', 'junior'], ['Junior', 'junior'], ['Senior Usher ★', 'senior_star'], ['Senior Star', 'senior_star']]) {
+    ['Team Leader Assistant', 'assistant'], ['Team Leader', 'leader'], ['Assistant Leader', 'assistant'], ['Junior Usher', 'junior'], ['Junior', 'junior'], ['Senior Usher ★', 'senior_star'], ['Senior Star', 'senior_star']]) {
     assert.equal(membershipRoleFromText(text), key, text);
   }
 });

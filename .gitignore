@@ -15,3 +15,6 @@ graphify-out/
 docs/
 .claude/
 .vscode/
+
+# SweetClaude recovery snapshots and manifests
+.sweetclaude/state/recovery-runs/

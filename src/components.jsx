@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, RefreshCw, RotateCcw, SearchX, WifiOff, X } from 'lucide-react';
 import { api, downloadExcel } from './api.js';
@@ -121,21 +121,43 @@ export function Section({ title, children }) {
   return <section className="section"><h2>{title}</h2>{children}</section>;
 }
 
-export function MobileOverflowMenu({ items, title = 'Menu' }) {
-  const [open, setOpen] = useState(false);
-  const hasActive = items.some(item => item.active);
-
+export function useMenuDialog(open, setOpen) {
+  const dialogRef = useRef(null);
   useEffect(() => {
-    if (!open) return;
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    const previousFocus = document.activeElement;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = event => { if (event.key === 'Escape') setOpen(false); };
+    const focusable = () => [...dialog.querySelectorAll('button:not(:disabled), a[href]')];
+    focusable()[0]?.focus();
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+      } else if (event.key === 'Tab') {
+        const elements = focusable();
+        const edge = event.shiftKey ? elements[0] : elements.at(-1);
+        if (document.activeElement === edge || !dialog.contains(document.activeElement)) {
+          event.preventDefault();
+          (event.shiftKey ? elements.at(-1) : elements[0])?.focus();
+        }
+      }
+    };
     document.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKey);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
-  }, [open]);
+  }, [open, setOpen]);
+  return dialogRef;
+}
+
+export function MobileOverflowMenu({ items, title = 'Menu' }) {
+  const [open, setOpen] = useState(false);
+  const hasActive = items.some(item => item.active);
+  const dialogRef = useMenuDialog(open, setOpen);
 
   if (!items.length) return null;
 
@@ -153,7 +175,7 @@ export function MobileOverflowMenu({ items, title = 'Menu' }) {
     {open && createPortal(
       <>
         <div className="mobile-menu-backdrop" aria-hidden="true" onClick={() => setOpen(false)} />
-        <div className="mobile-menu-sheet" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="mobile-menu-sheet" ref={dialogRef} role="dialog" aria-modal="true" aria-label={title}>
           <div className="mobile-menu-header">
             <strong>{title}</strong>
             <button type="button" className="mobile-menu-close" aria-label="Close menu" onClick={() => setOpen(false)}>
@@ -216,11 +238,19 @@ export function DashboardHeading({ title, icon: Icon, subtitle = '', children, l
 }
 const localCampusImage = '/brand/miu-campus-wide.png';
 
+export function BrandLogo({ theme, alt = '', fallback = 'MIU Smart Queue' }) {
+  const src = theme === 'dark' ? '/brand/miu-logo-white.png' : '/brand/miu-logo-color.webp';
+  const [failed, setFailed] = useState({});
+  if (failed[src]) return fallback ? <strong className="brand-fallback">{fallback}</strong> : null;
+  return <img src={src} alt={alt} onError={() => setFailed(current => ({ ...current, [src]: true }))} />;
+}
+
 export function CampusPhoto({ url, caption = true }) {
-  const [failedUrl, setFailedUrl] = useState(null);
+  const [failed, setFailed] = useState({});
+  const src = url && !failed[url] ? url : localCampusImage;
   return <div className="campus-photo">
-    <img src={url && url !== failedUrl ? url : localCampusImage} alt="Misr International University campus"
-      onError={url && url !== failedUrl ? () => setFailedUrl(url) : undefined} />
+    {!failed[src] && <img src={src} alt="Misr International University campus"
+      onError={() => setFailed(current => ({ ...current, [src]: true }))} />}
     {caption && <span><Landmark size={16} /> Misr International University</span>}
   </div>;
 }

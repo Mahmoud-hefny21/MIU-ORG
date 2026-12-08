@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarClock, ClipboardList, Headphones, Home, LayoutGrid, Megaphone, ScanLine, Ticket, UserRound, Users } from 'lucide-react';
-import { AdmissionsNavigation, AdmissionsWorkspace, MembershipEditor, MembershipRoleBadge, useAdmissionsView } from './admissions-components.jsx';
+import { AdmissionsNavigation, AdmissionsWorkspace, MembershipEditor, MembershipRoleBadge, membershipRoleLabels, useAdmissionsView } from './admissions-components.jsx';
 import MembershipImport from './MembershipImport.jsx';
 import { Section } from './components.jsx';
 import AdmissionsScheduling from './AdmissionsScheduling.jsx';
@@ -52,7 +52,7 @@ function viewMeta(view, leads, runs = leads) {
   if (view === 'team') return { title: 'Team', subtitle: leads ? 'Contacts, members and Excel roster import.' : 'Find your teammates’ contacts.', icon: Users };
   if (view === 'updates') return { title: 'Updates & Events', subtitle: leads ? 'Announcements, events and event attendance.' : 'Announcements and events.', icon: Megaphone };
   if (view === 'operations') return { title: 'Live Operations', subtitle: 'Check-ins, walk-ins, handoffs and file requests.', icon: ClipboardList };
-  if (runs && !leads) return { title: 'Daily Tasks', subtitle: 'You are the team backup: assign today’s tasks, cover and attendance.', icon: CalendarClock };
+  if (runs && !leads) return { title: 'Daily Tasks', subtitle: 'You are the day lead: assign today’s tasks and mark attendance.', icon: CalendarClock };
   return { title: leads ? 'Daily Tasks' : 'My Day', subtitle: leads ? 'Your day, today’s tasks, who’s here and attendance.' : 'Tap “I’m here” when you arrive, then open your tools.', icon: CalendarClock };
 }
 
@@ -61,13 +61,17 @@ export default function AdmissionsTeam({ user }) {
   const view = selection.view;
   const leadsOf = data => data.managedScopes?.length > 0;
   const runsOf = data => leadsOf(data) || data.backupScopes?.length > 0;
-  // Each role sees only its pages: leaders and assistants run the team, a backup runs the day,
-  // juniors and seniors get their day and updates. Live operations appears only with a published task today.
   const pagesOf = data => pages
-    .filter(([id]) => (id !== 'team' || leadsOf(data)) && (id !== 'operations' || data.operations))
+    .filter(([id]) => (id !== 'team' || leadsOf(data) || data.directory?.length) && (id !== 'operations' || data.operations))
     .map(page => page[0] === 'home' && !runsOf(data) ? ['home', CalendarClock, 'My day', 'My day'] : page);
   const viewOf = data => pagesOf(data).some(([id]) => id === view) ? view : 'home';
-  const meta = data => viewMeta(viewOf(data), leadsOf(data), runsOf(data));
+  const meta = data => {
+    const selectedView = viewOf(data);
+    const page = viewMeta(selectedView, leadsOf(data), runsOf(data));
+    if (selectedView !== 'home') return page;
+    const role = ['leader', 'assistant', 'senior_star', 'senior', 'junior'].find(item => data.ownRoles?.includes(item));
+    return { ...page, title: (membershipRoleLabels[role] ?? 'Admissions Team') + ' Dashboard' };
+  };
   return <AdmissionsWorkspace
     title={data => meta(data).title}
     subtitle={data => meta(data).subtitle}
@@ -83,10 +87,12 @@ export default function AdmissionsTeam({ user }) {
     {view === 'operations' && <Operations user={user} view="admissions" initialTool={selection.tool} embedded />}
     {view === 'team' && <>
       <Directory members={data.directory} />
-      <details className="panel stack"><summary>Manage members</summary><MembershipEditor data={data}
-        members={data.memberships.filter(member => !['leader', 'assistant'].includes(member.role))}
-        submit={submit} busy={busy} /></details>
-      <MembershipImport data={data} reload={reload} />
+      {leadsOf(data) && <>
+        <details className="panel stack"><summary>Manage members</summary><MembershipEditor data={data}
+          members={data.memberships.filter(member => !['leader', 'assistant'].includes(member.role))}
+          submit={submit} busy={busy} /></details>
+        <MembershipImport data={data} reload={reload} />
+      </>}
     </>}
     {view === 'updates' && <AdmissionsCommunications data={data} submit={submit} busy={busy} />}
   </>; }}</AdmissionsWorkspace>;

@@ -11,15 +11,15 @@ export const roleLabels = {
 
 // Admissions usher team roles, shown everywhere (pages, Excel exports). Used by the server too.
 export const membershipRoleLabels = {
-  leader: 'Leader Admission Usher',
-  assistant: 'Assistant Team Leader Usher',
+  leader: 'Team Leader',
+  assistant: 'Assistant Leader',
   senior: 'Senior Usher',
   senior_star: 'Senior Usher ★',
   junior: 'Junior Usher',
 };
 
 // Reads a role typed in an Excel roster: the key (leader), the label (Leader Admission Usher) or an older label.
-const olderLabels = { team_leader: 'leader', team_leader_assistant: 'assistant', senior_star: 'senior_star', 'senior_usher_★': 'senior_star' };
+const olderLabels = { leader_admission_usher: 'leader', assistant_team_leader_usher: 'assistant', team_leader_assistant: 'assistant', senior_star: 'senior_star', 'senior_usher_★': 'senior_star' };
 export function membershipRoleFromText(text) {
   const key = String(text ?? '').trim().toLowerCase().replace(/\s+/g, '_');
   if (Object.hasOwn(membershipRoleLabels, key)) return key;

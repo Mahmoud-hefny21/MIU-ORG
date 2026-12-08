@@ -96,7 +96,7 @@ export function Page({ route, user, config, theme }) {
   if (staff && area === 'staff' && staff.includes(detail)) {
     return user.role === 'admin' ? <Admin user={user} view={detail} /> : <Operations user={user} view={detail} />;
   }
-  if (customerAccess && area === 'home') return <CustomerHome campusImage={config?.campusImage} />;
+  if (customerAccess && area === 'home') return <CustomerHome campusImage={config?.campusImage} role={user.role} />;
   if (customerAccess && area === 'profile') return <Profile user={user} campusImage={config?.campusImage} />;
   if (customerAccess && area === 'services') {
     return detail ? <ServicePage id={detail} showBooking={route.showBooking} /> : <Services user={user} />;

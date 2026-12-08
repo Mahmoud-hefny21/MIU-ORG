@@ -9,6 +9,7 @@ import ServeQueue from './ServeQueue.jsx';
 import FileRequests from './AdmissionsFileRequests.jsx';
 import { WalkIn } from './AdmissionsVisits.jsx';
 import RescheduleReservation from './RescheduleReservation.jsx';
+import { roleLabels } from './role-labels.js';
 import './admissions.css';
 
 const titles = { arrivals: 'Arrival Verification', handoff: 'Room Handoffs', queues: 'Service Queues', admissions: 'Live Operations' };
@@ -45,7 +46,8 @@ export default function Operations({ user, view, embedded = false, initialTool =
   const params = new URLSearchParams(window.location.search);
   const room = user.role === 'admin' && view === 'handoff' ? roomViews.get(params.get('room')) : null;
   const service = user.role === 'admin' && view === 'queues' && serviceViews.has(params.get('service')) ? params.get('service') : null;
-  const title = room ? room + ' handoffs' : service ? serviceViews.get(service) + ' queue' : titles[view];
+  const title = room ? room + ' handoffs' : service ? serviceViews.get(service) + ' queue' :
+    view === 'queues' && !embedded ? roleLabels[user.role] + ' Dashboard' : titles[view];
 
   async function submit(path, method, body, { onError } = {}) {
     setNotice('');
@@ -87,6 +89,19 @@ export default function Operations({ user, view, embedded = false, initialTool =
     { label: 'Open File Requests', value: openFiles, Icon: FileText, tone: '' },
   ];
 
+  const toolsFirst = view === 'admissions' && !canConfigure;
+  const summary = data && !(view === 'queues' && user.role !== 'admin') && (
+    <dl className="leader-kpi-grid" aria-label="Live operations summary">
+      {kpis.map(({ label, value, Icon: KpiIcon, tone }) => (
+        <div className={`panel leader-kpi-card ${tone}`} key={label}>
+          <span className="leader-kpi-icon" aria-hidden="true"><KpiIcon size={20} /></span>
+          <div><dd>{value}</dd><dt>{label}</dt></div>
+        </div>
+      ))}
+    </dl>
+  );
+  const reschedule = data?.canReschedule && <RescheduleReservation submit={submit} />;
+
   return <section className={embedded ? 'admin-content' : 'workspace operator-layout service-detail-page'}>
     {(!embedded || view !== 'admissions') && (
       <DashboardHeading title={title} subtitle={subtitles[view]} icon={Icon} level={1}>
@@ -95,21 +110,12 @@ export default function Operations({ user, view, embedded = false, initialTool =
     )}
     <ErrorNote message={notice || error} />
     {!data && !error && <LoadingScreen compact label="Loading operations…" />}
-    {data && !(view === 'queues' && user.role !== 'admin') && (
-      <dl className="leader-kpi-grid" aria-label="Live operations summary">
-        {kpis.map(({ label, value, Icon: KpiIcon, tone }) => (
-          <div className={`panel leader-kpi-card ${tone}`} key={label}>
-            <span className="leader-kpi-icon" aria-hidden="true"><KpiIcon size={20} /></span>
-            <div><dd>{value}</dd><dt>{label}</dt></div>
-          </div>
-        ))}
-      </dl>
-    )}
+    {!toolsFirst && summary}
     {user.role === 'registrar' && <nav className="staff-workspace-nav" aria-label="Registrar workspace">
       <a href="/staff/queues" aria-current={view === 'queues' ? 'page' : undefined}><LayoutList size={18} aria-hidden="true" /><span>Queue</span></a>
       <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}><ClipboardCheck size={18} aria-hidden="true" /><span>Handoffs</span></a>
     </nav>}
-    {data?.canReschedule && <RescheduleReservation submit={submit} />}
+    {!toolsFirst && reschedule}
     {['arrivals', 'admissions'].includes(view) && data && <>
       <nav className="admissions-navigation" aria-label="Operations tools">
         {tools.map(([id, label]) => <button key={id} type="button" className={'button ' + (tool === id ? 'primary' : 'secondary')}
@@ -123,6 +129,8 @@ export default function Operations({ user, view, embedded = false, initialTool =
         : <p className="panel muted">No file requests.</p>)}
       {tool === 'queues' && <Queues queues={data.queues} canConfigure={canConfigure} canCall={false} submit={submit} />}
     </>}
+    {toolsFirst && reschedule}
+    {toolsFirst && summary}
     {view === 'handoff' && data && <>
       {data.canWalkIn && <details className="panel stack"><summary>Register walk-in</summary><WalkIn services={data.services} submit={submit} /></details>}
       <Registrar handoffs={room ? data.handoffs.filter(item => item.room === room) : data.handoffs}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight, Eye, EyeOff, Headphones } from 'lucide-react';
 import { api } from './api.js';
-import { ErrorNote } from './components.jsx';
+import { BrandLogo, ErrorNote } from './components.jsx';
 import { loadGoogle } from './integrations.js';
 
 export function SignIn({ config, onLogin, theme }) {
@@ -71,7 +71,7 @@ export function SignIn({ config, onLogin, theme }) {
 
   return <section className="panel login-panel">
     <header className="login-heading">
-      <img src={theme === 'dark' ? '/brand/miu-logo-white.png' : '/brand/miu-logo-color.webp'} alt="Misr International University" />
+      <BrandLogo theme={theme} alt="Misr International University" />
       <h1>Login</h1>
       <p>{config?.googleClientId ? 'Use your applicant credentials or your MIU Google account.' : 'Use your applicant credentials.'}</p>
     </header>

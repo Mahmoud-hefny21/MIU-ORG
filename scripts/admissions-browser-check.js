@@ -28,6 +28,7 @@ async function pageFor(username, mobile = false) {
   const [name, value] = (await fixture.login(username)).split('=');
   await context.addCookies([{ name, value, url: fixture.url }]);
   const page = await context.newPage();
+  page.setDefaultTimeout(8000);
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.setFixedTime(new Date('2026-07-12T05:25:00Z'));
   return page;
@@ -40,7 +41,7 @@ async function noOverflow(page) {
 try {
   const office = await pageFor('office');
   await office.goto(fixture.url + '/admissions');
-  await office.getByRole('heading', { name: 'Admissions Office', exact: true }).waitFor();
+  await office.getByRole('heading', { name: 'Admissions Office Dashboard', exact: true }).waitFor();
   await office.getByRole('button', { name: 'Teams & membership', exact: true }).click();
   await office.getByLabel('Team name', { exact: true }).fill('Campus team');
   await office.getByRole('button', { name: 'Create team', exact: true }).click();
@@ -86,48 +87,41 @@ try {
   assert.equal(await leader.locator('.customer-nav').isVisible(), false);
   await teamNavigation.getByRole('button', { name: 'Menu', exact: true }).click();
   await leader.getByRole('link', { name: 'Tickets', exact: true }).waitFor();
-  await leader.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Reports', exact: true }).waitFor();
-  await leader.getByRole('button', { name: 'Updates & events', exact: true }).click();
-  await teamNavigation.getByRole('button', { name: 'Overview', exact: true }).click();
+  const closeMenu = leader.getByRole('button', { name: 'Close menu', exact: true });
+  assert.equal(await closeMenu.evaluate(node => node === document.activeElement), true);
+  await leader.keyboard.press('Shift+Tab');
+  assert.equal(await leader.getByRole('dialog', { name: 'Menu' }).evaluate(node => node.contains(document.activeElement)), true);
+  await leader.keyboard.press('Escape');
+  assert.equal(await teamNavigation.getByRole('button', { name: 'Menu', exact: true }).evaluate(node => node === document.activeElement), true);
+  await teamNavigation.getByRole('button', { name: 'Updates', exact: true }).click();
   await teamNavigation.getByRole('button', { name: 'Tasks', exact: true }).click();
-  await leader.getByRole('heading', { name: 'Daily tasks', exact: true }).waitFor();
-  const outsideTask = leader.getByRole('combobox', { name: 'Task for Fixture outside', exact: true });
-  const insideTask = leader.getByRole('combobox', { name: 'Task for Fixture inside', exact: true });
+  const outsideTask = leader.getByRole('combobox', { name: 'Assign Fixture outside', exact: true });
+  const insideTask = leader.getByRole('combobox', { name: 'Assign Fixture inside', exact: true });
   await outsideTask.selectOption(outside.id);
   await insideTask.selectOption(inside.id);
-  await leader.getByText('Filter members', { exact: true }).click();
-  await leader.getByRole('checkbox', { name: 'Unassigned only' }).check();
-  assert.equal(await outsideTask.count(), 0);
-  await leader.getByRole('checkbox', { name: 'Unassigned only' }).uncheck();
-  await outsideTask.selectOption('');
-  assert.equal(await outsideTask.inputValue(), '');
-  await leader.getByLabel('Select specific members').check();
-  await leader.getByRole('checkbox', { name: 'Select Fixture outside', exact: true }).check();
-  await leader.getByLabel('Task for unassigned members').selectOption(outside.id);
-  await leader.getByRole('button', { name: 'Assign 1 selected', exact: true }).click();
-  assert.equal(await outsideTask.inputValue(), outside.id);
-  assert.equal(await leader.getByRole('combobox', { name: 'Task for Fixture leader', exact: true }).inputValue(), '');
-  assert.equal(await insideTask.inputValue(), inside.id);
+  const outsideAssignment = page => page.getByRole('article', { name: 'Outside desk', exact: true })
+    .getByText('Fixture outside', { exact: true });
+  await leader.getByRole('button', { name: 'Remove Fixture outside', exact: true }).click();
+  await outsideTask.selectOption(outside.id);
+  await leader.getByRole('button', { name: 'Setup', exact: true }).click();
+  await leader.getByRole('button', { name: 'Daily tasks', exact: true }).click();
+  await outsideAssignment(leader).waitFor();
   await leader.getByRole('button', { name: 'Save draft', exact: true }).click();
   await leader.getByText('Draft saved.', { exact: true }).waitFor();
-  await leader.getByRole('button', { name: 'Publish tasks', exact: true }).click();
-  await leader.getByText('Tasks published.', { exact: true }).waitFor();
+  await leader.getByRole('button', { name: 'Publish', exact: true }).click();
+  await leader.getByText('Published. Attendance and tools are updated.', { exact: true }).waitFor();
   const work = await call('leader', '/admissions/scheduling');
   assert.deepEqual(new Map(work.schedules[0].published.map(item => [item.memberId, item.taskId])),
     new Map([[member.outside.id, outside.id], [member.inside.id, inside.id]]));
   await leader.reload();
   await teamNavigation.getByRole('button', { name: 'Tasks', exact: true }).click();
-  await outsideTask.waitFor();
-  assert.equal(await outsideTask.inputValue(), outside.id);
+  await outsideAssignment(leader).waitFor();
   await noOverflow(leader);
   await leader.evaluate(() => window.scrollTo(0, 0));
   await leader.screenshot({ path: fileURLToPath(new URL('leader-mobile.png', captures)) });
 
   const desktopLeader = await pageFor('leader');
   await desktopLeader.goto(fixture.url + '/admissions');
-  await desktopLeader.getByRole('navigation', { name: 'Admissions workspace' })
-    .getByRole('button', { name: 'Tasks & attendance', exact: true }).click();
-  await desktopLeader.getByText('Task board', { exact: true }).click();
   const outsideCard = desktopLeader.getByRole('article', { name: 'Outside desk', exact: true });
   const insideCard = desktopLeader.getByRole('article', { name: 'Room 007', exact: true });
   async function moveMember(sourceCard, targetCard) {
@@ -142,9 +136,9 @@ try {
     }
   }
   await moveMember(outsideCard, insideCard);
-  assert.equal(await desktopLeader.getByRole('combobox', { name: 'Task for Fixture outside', exact: true }).inputValue(), inside.id);
+  await insideCard.getByText('Fixture outside', { exact: true }).waitFor();
   await moveMember(insideCard, outsideCard);
-  assert.equal(await desktopLeader.getByRole('combobox', { name: 'Task for Fixture outside', exact: true }).inputValue(), outside.id);
+  await outsideAssignment(desktopLeader).waitFor();
   await noOverflow(desktopLeader);
 
   await call('applicant', '/services/registrar/reservations', {
@@ -153,9 +147,9 @@ try {
   const [reservation] = await call('applicant', '/tickets');
   const room = await pageFor('inside', true);
   await room.goto(fixture.url + '/admissions');
-  await room.getByRole('heading', { name: 'My Work Today', exact: true }).waitFor();
-  await room.getByText('Room 007', { exact: true }).waitFor();
-  assert.equal(await room.getByText('Outside desk', { exact: true }).count(), 0);
+  await room.getByRole('heading', { name: 'Junior Usher Dashboard', exact: true }).waitFor();
+  await room.getByRole('button', { name: 'Open Room 007', exact: true }).waitFor();
+  assert.equal(await room.getByRole('button', { name: 'Check in a visitor', exact: true }).count(), 0);
   if (process.env.ADMISSIONS_SCREENSHOTS_DIR) {
     await room.screenshot({ path: fileURLToPath(new URL('usher-home-mobile.png', captures)), fullPage: true });
   }
@@ -163,12 +157,15 @@ try {
   await outsidePage.goto(fixture.url + '/admissions');
   await outsidePage.getByRole('button', { name: 'Check in a visitor', exact: true }).click();
   await outsidePage.getByRole('heading', { name: 'Verify a ticket', exact: true }).waitFor();
+  const lookup = outsidePage.getByLabel('Ticket number or QR code');
+  assert.ok((await lookup.boundingBox()).y < 600, 'The check-in field should appear near the top of the mobile screen.');
   await noOverflow(outsidePage);
   if (process.env.ADMISSIONS_SCREENSHOTS_DIR) {
     await outsidePage.screenshot({ path: fileURLToPath(new URL('outside-mobile.png', captures)), fullPage: true });
   }
-  assert.equal(await outsidePage.getByText('Edit visit details or add a note', { exact: true }).count(), 0);
-  const lookup = outsidePage.getByLabel('Ticket number or QR code');
+  await lookup.fill('invalid-test-ticket');
+  await lookup.press('Enter');
+  await outsidePage.getByRole('alert').filter({ hasText: 'No MIU Smart Queue booking matched' }).waitFor();
   await lookup.fill(reservation.label);
   await lookup.press('Enter');
   await outsidePage.getByRole('button', { name: 'Confirm check-in · ' + reservation.label, exact: true }).waitFor();
@@ -190,8 +187,10 @@ try {
 
   const staff = await pageFor('first');
   await staff.goto(fixture.url + '/staff/queues');
+  await staff.getByRole('combobox', { name: 'Room', exact: true }).selectOption(reservation.room);
+  await staff.getByRole('button', { name: 'Start serving', exact: true }).click();
   await staff.getByRole('button', { name: 'Call next', exact: true }).click();
-  await staff.getByLabel('Live operations summary').getByText(reservation.label, { exact: true }).waitFor();
+  await staff.getByRole('article', { name: 'Current student' }).getByText(reservation.label, { exact: true }).waitFor();
   await noOverflow(staff);
   await staff.screenshot({ path: fileURLToPath(new URL('service-staff-desktop.png', captures)), fullPage: true });
   await staff.setViewportSize({ width: 393, height: 852 });
@@ -220,20 +219,23 @@ try {
   await noOverflow(office);
   await officeNav.getByRole('button', { name: 'Overview', exact: true }).click();
   await office.getByRole('button', { name: 'Assign tasks', exact: true }).click();
-  await office.getByRole('heading', { name: 'Daily tasks', exact: true }).waitFor();
+  await office.getByRole('region', { name: 'Daily tasks', exact: true }).waitFor();
   if (process.env.ADMISSIONS_SCREENSHOTS_DIR) {
     const admin = await pageFor('admin');
     await admin.goto(fixture.url + '/staff/overview');
-    await admin.getByRole('heading', { name: 'Administration Overview', exact: true }).waitFor();
+    await admin.getByRole('heading', { name: 'Administrator Dashboard', exact: true }).waitFor();
     await noOverflow(admin);
     await admin.screenshot({ path: fileURLToPath(new URL('admin-desktop.png', captures)), fullPage: true });
     await admin.setViewportSize({ width: 393, height: 852 });
     await noOverflow(admin);
     await admin.getByRole('button', { name: 'My account', exact: true }).click();
     const accountMenu = admin.getByRole('dialog', { name: 'Account menu' });
-    await accountMenu.getByRole('link', { name: 'Room 007 Usher', exact: true }).click();
+    await accountMenu.getByRole('button', { name: 'Live Operations', exact: true }).click();
+    await accountMenu.getByRole('link', { name: 'Room 007 handoffs', exact: true }).click();
     await admin.getByRole('heading', { name: 'Room 007 handoffs', exact: true }).waitFor();
     await admin.getByRole('button', { name: 'My account', exact: true }).click();
+    const operationsGroup = accountMenu.getByRole('button', { name: 'Live Operations', exact: true });
+    if (await operationsGroup.getAttribute('aria-expanded') !== 'true') await operationsGroup.click();
     await accountMenu.getByRole('link', { name: 'Tuition Payment queue', exact: true }).click();
     await admin.getByRole('heading', { name: 'Tuition Payment queue', exact: true }).waitFor();
     await admin.getByRole('heading', { name: 'Tuition Payment', exact: true }).waitFor();
@@ -241,8 +243,11 @@ try {
   }
 
   const applicant = await pageFor('applicant', true);
+  await applicant.route('**/brand/**', route => route.abort());
   await applicant.goto(fixture.url + '/services/registrar/book');
-  await applicant.getByRole('heading', { name: 'Reserve arrival window', exact: true }).waitFor();
+  await applicant.getByRole('heading', { name: 'Reserve arrival day', exact: true }).waitFor();
+  await applicant.locator('.top .brand-fallback').waitFor();
+  await applicant.locator('.campus-photo img').waitFor({ state: 'detached' });
   await noOverflow(applicant);
   await applicant.screenshot({ path: fileURLToPath(new URL('booking-mobile.png', captures)), fullPage: true });
   await applicant.getByRole('button', { name: 'Switch to dark mode', exact: true }).click();

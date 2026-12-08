@@ -8,7 +8,21 @@ import { renderTicketQr, tokenToCodeHex } from '../server/qr.js';
 import { canReleaseQueueNumber, canRestoreQueueNumber } from '../server/queue-numbering.js';
 import { decodeMiuCircleCode } from '../src/circle-decoder.js';
 import { bookingDateRingCode } from '../src/circle-schedule.js';
-import { arrivalHours, arrivalQrExpired, remainingDayCapacity, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
+import { arrivalHours, arrivalQrExpired, remainingDayCapacity, cairoNow, callNext, checkIn, dayBookingState, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
+
+test('an expired arrival pass does not require replacing the old booking', () => {
+  const state = initialState();
+  const today = { day: '2026-12-08', minute: 9 * 60 };
+  const user = { id: 'applicant', role: 'applicant', display_name: 'Applicant' };
+  const old = reserve(state, user, 'finance', { requestId: randomUUID(), day: today.day }, today);
+  const tomorrow = '2026-12-09';
+  assert.equal(dayBookingState(state, user, 'finance', tomorrow, { ...today, minute: 17 * 60 }).status, 'change_day');
+  const afterExpiry = { ...today, minute: 18 * 60 };
+  assert.equal(dayBookingState(state, user, 'finance', tomorrow, afterExpiry).status, 'available');
+  assert.equal(queueStatus(state, 'finance', today.day, null, null, afterExpiry).peopleAhead, 0);
+  reserve(state, user, 'finance', { requestId: randomUUID(), day: tomorrow }, afterExpiry);
+  assert.equal(old.status, 'booked');
+});
 
 test('cancellation reuses only the tail number and preserves the cancelled QR identity', () => {
   for (const customNumbering of [false, true]) {
@@ -214,8 +228,11 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     assert.equal((await request(next, 'POST', registrarStaff, { currentId: null })).status, 200);
     assert.equal((await request(next, 'POST', registrarStaff, { currentId: null })).status, 409);
     assert.equal((await (await request('/tickets', 'GET', applicant)).json())[0].status, 'called');
+    assert.equal((await request('/session/logout', 'POST', registrarStaff, {})).status, 409);
     assert.equal((await request(next, 'POST', registrarStaff, { currentId: ticket.id })).status, 200);
     assert.equal((await (await request('/tickets', 'GET', applicant)).json())[0].status, 'completed');
+    assert.equal((await request('/session/logout', 'POST', registrarStaff, {})).status, 200);
+    assert.equal((await (await request('/operations', 'GET', admin)).json()).queues.find(queue => queue.key === 'registrar').staffWorking, 0);
     const overview = await (await request('/admin/overview', 'GET', admin)).json();
     assert.equal(overview.days[0].completed, 1);
     assert.equal(overview.days[0].rooms.find(room => room.room === 'Room 007').completed, 1);

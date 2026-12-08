@@ -20,7 +20,7 @@ const allPages = [
 ];
 
 const officeViewMeta = {
-  home: { title: 'Admissions Office', subtitle: 'Manage teams, daily schedules, attendance, rooms, and live operations.', icon: LayoutDashboard },
+  home: { title: 'Admissions Office Dashboard', subtitle: 'Manage teams, daily schedules, attendance, rooms, and live operations.', icon: LayoutDashboard },
   schedule: { title: 'Tasks & Schedule', subtitle: 'Assign daily tasks, manage shift batches, and export attendance.', icon: CalendarClock },
   activity: { title: 'Member Activity', subtitle: 'Who works and who does not: days assigned, present and missed, and the work each member recorded.', icon: UserCheck },
   members: { title: 'Teams & Membership', subtitle: 'Create teams & seasons, manage student rosters, and import from Excel.', icon: Users },

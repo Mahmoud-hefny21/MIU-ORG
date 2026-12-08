@@ -7,9 +7,30 @@ import { serviceCatalog, serviceRooms } from './service-catalog.js';
 const defaultWeekdays = [0, 1, 2, 3, 4];
 const taskCapabilities = ['outside', 'room_007', 'room_oob'];
 
+// Room 007 and Room OOB already have their own tools (room_007, room_oob); staff offices are not usher tools.
+const excludedTaskRooms = new Set(['Room 007', 'Room OOB', 'Registrar Office', 'Finance Office', 'Academic Advising']);
 function configuredCapabilities(state) {
   return [...new Set([...taskCapabilities, ...Object.entries(serviceCatalog(state)).flatMap(([key, service]) =>
-    serviceRooms(key, service).map(room => 'room:' + room))])];
+    serviceRooms(key, service).filter(room => !excludedTaskRooms.has(room)).map(room => 'room:' + room))])];
+}
+
+// The tools a leader switches on for each task: scan arrivals, walk-ins, desk control (edit visits, move visitors
+// between rooms, see every room) and one tool per room (that room's visitors and files).
+const outsideTools = ['scan', 'walk_in', 'desk'];
+const toolKeys = state => [...outsideTools, ...configuredCapabilities(state).filter(tool => tool !== 'outside')];
+
+// Tasks saved before tools were picked one by one keep exactly what their single tool gave them.
+export function taskTools(task) {
+  if (Array.isArray(task.tools)) return task.tools;
+  return task.capability === 'outside' ? outsideTools : task.capability ? [task.capability] : ['scan', 'walk_in'];
+}
+
+// input.tools is the list of tools; input.capability is the older single-tool form, still accepted.
+function readTools(state, input, current = []) {
+  const tools = Array.isArray(input.tools) ? input.tools : taskTools({ capability: input.capability || null });
+  requireCondition(tools.length <= 50 && tools.every(tool => current.includes(tool) || toolKeys(state).includes(tool)),
+    'Select a valid operational tool.');
+  return [...new Set(tools)];
 }
 
 function scope(state, user, input, clock, allowed = canManageTeam) {
@@ -89,27 +110,26 @@ export function expectedMembers(data, teamId, seasonId, day) {
 export function createTask(state, user, input, clock) {
   const { data, teamId, seasonId } = scope(state, user, input, clock);
   const name = nameOf(input.name);
-  const capability = input.capability || null;
-  requireCondition(!capability || configuredCapabilities(state).includes(capability), 'Select a valid operational tool.');
+  const tools = readTools(state, input);
   const tasks = data.tasks ??= [];
   requireCondition(!tasks.some(task => matching(task, teamId, seasonId) && task.name.toLowerCase() === name.toLowerCase()),
     'This task already exists.', 409);
-  const task = { id: randomUUID(), teamId, seasonId, name, capability };
+  const task = { id: randomUUID(), teamId, seasonId, name, tools };
   tasks.push(task);
   return recordAdmissionsChange(state, user, clock, 'task.created', null, task);
 }
 
-// Leaders and assistants can rename a task or change the tool it opens. Everyone on the task gets the new tool at once.
+// Leaders and assistants can rename a task or change its tools. Everyone on the task gets the new tools at once.
 export function updateTask(state, user, input, clock) {
   const { data, teamId, seasonId } = scope(state, user, input, clock);
   const task = (data.tasks ?? []).find(item => item.id === input.id && matching(item, teamId, seasonId));
   requireCondition(task, 'Task not found.', 404);
   const name = input.name === undefined ? task.name : nameOf(input.name);
-  const capability = input.capability === undefined ? task.capability : input.capability || null;
-  requireCondition(!capability || configuredCapabilities(state).includes(capability), 'Select a valid operational tool.');
+  const tools = input.tools === undefined && input.capability === undefined ? taskTools(task) : readTools(state, input, taskTools(task));
   requireCondition(!data.tasks.some(item => item.id !== task.id && matching(item, teamId, seasonId) && item.name.toLowerCase() === name.toLowerCase()),
     'This task already exists.', 409);
-  const next = { ...task, name, capability };
+  const { capability, ...rest } = task;
+  const next = { ...rest, name, tools };
   data.tasks[data.tasks.indexOf(task)] = next;
   return recordAdmissionsChange(state, user, clock, 'task.updated', task, next);
 }
@@ -247,35 +267,18 @@ export function saveBackup(state, user, input, clock) {
   return recordAdmissionsChange(state, user, clock, 'backup.saved', null, backup);
 }
 
-export function grantCoverage(state, user, input, clock) {
-  const { data, teamId, seasonId } = scope(state, user, input, clock, canRunDay);
-  const { memberId, capability, active } = input;
-  validMembers(data, teamId, seasonId, [memberId]);
-  requireCondition(configuredCapabilities(state).includes(capability) && typeof active === 'boolean', 'Choose a valid coverage tool and status.');
-  const grants = data.coverage ??= [];
-  const previous = grants.find(grant => grant.memberId === memberId && grant.capability === capability && grant.day === clock.day);
-  const grant = { teamId, seasonId, memberId, capability, day: clock.day, active };
-  if (previous) grants[grants.indexOf(previous)] = grant;
-  else grants.push(grant);
-  return recordAdmissionsChange(state, user, clock, 'coverage.changed', previous ?? null, grant);
-}
-
 export function operationalCapabilities(state, user, day) {
   const data = admissionsData(state);
   const memberships = currentMemberships(state, user, day);
   const ids = new Set(memberships.map(member => member.id));
   const result = new Set();
   if (!ids.size) return result;
-  const tasks = new Map((data.tasks ?? []).map(task => [task.id, task.capability]));
+  const tasks = new Map((data.tasks ?? []).map(task => [task.id, taskTools(task)]));
   for (const schedule of data.schedules ?? []) {
     if (schedule.day !== day) continue;
     for (const assignment of schedule.published ?? []) {
-      const capability = tasks.get(assignment.taskId);
-      if (ids.has(assignment.memberId) && capability) result.add(capability);
+      if (ids.has(assignment.memberId)) for (const tool of tasks.get(assignment.taskId) ?? []) result.add(tool);
     }
-  }
-  for (const grant of data.coverage ?? []) {
-    if (grant.day === day && grant.active && ids.has(grant.memberId)) result.add(grant.capability);
   }
   return result;
 }
@@ -344,10 +347,10 @@ export function schedulingOverview(state, user, clock, day = clock.day) {
     return sources.length ? [{ day: row.day, email: row.email, sources }] : [];
   });
   const tasks = (data.tasks ?? []).filter(task => visible(task) || reportable(task) ||
-    attendance.some(row => row.sources.some(source => source.taskId === task.id)));
+    attendance.some(row => row.sources.some(source => source.taskId === task.id))).map(task => ({ ...task, tools: taskTools(task) }));
   return {
     day, today: clock.day, own: memberships.map(member => ({ ...member, seasonName: data.seasons.find(season => season.id === member.seasonId)?.name })), tasks, attendance,
-    capabilities: configuredCapabilities(state),
+    tools: toolKeys(state),
     events: (data.events ?? []).filter(event => visible(event) || reportable(event) || attendance.some(row => row.sources.some(source => source.eventId === event.id)))
       .map(({ id, name, teamId, seasonId }) => ({ id, name, teamId, seasonId })),
     corrections: (data.corrections ?? []).filter(item => item.email === email || manage(item)),
@@ -360,7 +363,6 @@ export function schedulingOverview(state, user, clock, day = clock.day) {
     expected: data.teams.flatMap(team => data.seasons.filter(season => day >= season.start && day <= season.end && visible({ teamId: team.id, seasonId: season.id }))
       .map(season => ({ teamId: team.id, seasonId: season.id, memberIds: expectedMembers(data, team.id, season.id, day)
         .filter(id => run({ teamId: team.id, seasonId: season.id }) || own.some(member => member.id === id)) }))),
-    coverage: (data.coverage ?? []).filter(grant => grant.day === clock.day && run(grant)),
     backups: (data.backups ?? []).filter(backup => backup.active && backup.end >= clock.day &&
       (manage(backup) || own.some(member => member.id === backup.memberId))),
   };

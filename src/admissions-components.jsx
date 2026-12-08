@@ -10,11 +10,14 @@ import { membershipRoleLabels } from './role-labels.js';
 export { membershipRoleLabels };
 const roleLabels = membershipRoleLabels;
 const ordinaryRoles = ['junior', 'senior', 'senior_star'];
+// The ★ is earned on renewal and kept by the server for a senior, so it is never picked by hand.
+const pickableRoles = oversight => Object.entries(roleLabels)
+  .filter(([key]) => key !== 'senior_star' && (oversight || ordinaryRoles.includes(key)));
 
 export function MembershipRoleBadge({ role, starCount }) {
   const stars = Math.max(1, starCount ?? 1);
   return <span className="pill">{role === 'senior_star' ? <>
-    Senior <span className="admissions-senior-stars" role="img" aria-label={stars + ' senior stars'}>
+    Senior Usher <span className="admissions-senior-stars" role="img" aria-label={stars + ' senior stars'}>
       {Array.from({ length: Math.min(stars, 5) }, (_, index) => <Star key={index} size={13} fill="currentColor" aria-hidden="true" />)}
       {stars > 5 && <span>+{stars - 5}</span>}
     </span>
@@ -112,8 +115,8 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
           submit('/admissions/memberships', 'PUT', { ...member, ...Object.fromEntries(values), active: values.get('active') === 'true' });
         }}>
           <div className="admissions-fields">
-            <label>Role<select name="role" defaultValue={member.role}>
-              {Object.entries(roleLabels).filter(([key]) => oversight || ordinaryRoles.includes(key)).map(([key, value]) =>
+            <label>Role<select name="role" defaultValue={member.role === 'senior_star' ? 'senior' : member.role}>
+              {pickableRoles(oversight).map(([key, value]) =>
                 <option key={key} value={key}>{value}</option>)}
             </select></label>
             <label>Status<select name="active" defaultValue={String(member.active)}>
@@ -152,7 +155,7 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
         <label>Major<input name="major" placeholder="e.g. Software Engineering" maxLength={120} /></label>
         <label>Phone<input name="phone" type="tel" placeholder="01xxxxxxxxx" maxLength={32} /></label>
         <label>Role<select name="role">
-          {Object.entries(roleLabels).filter(([key]) => oversight || ordinaryRoles.includes(key)).map(([key, value]) =>
+          {pickableRoles(oversight).map(([key, value]) =>
             <option key={key} value={key}>{value}</option>)}
         </select></label>
       </div>

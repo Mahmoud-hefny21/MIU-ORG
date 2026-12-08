@@ -17,7 +17,7 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
   function requireRescheduleAccess(state, user, ticket, clock) {
     const access = operationsAccess(state, user, clock);
     const staffRooms = state.staffRooms?.[user.id];
-    requireCondition(access.canWalkIn || (canStaffServe(user.role, ticket.service, getService(state, ticket.service)) &&
+    requireCondition(access.canReschedule || (canStaffServe(user.role, ticket.service, getService(state, ticket.service)) &&
       (!staffRooms || staffRooms.includes(ticket.room))), 'Reservation unavailable.', 404);
     requireCondition(ticket.status === 'booked' && ticket.day >= clock.day, 'Only upcoming, unchecked-in reservations can be changed.', 409);
   }
@@ -127,7 +127,7 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
             completed: items.filter(ticket => ticket.status === 'completed' && ticket.staffId === member.id).length };
         });
         return { key, name: service.name, room, rooms, roomRequired: Boolean(allowedRooms), settings: { ...arrivalHours, capacity: dailyCapacity(state, key) },
-          ...queueStatus(state, key, day, null, room), onDuty: Boolean(duty), paused: Boolean(duty?.paused), team,
+          ...queueStatus(state, key, day, null, room, clock), onDuty: Boolean(duty), paused: Boolean(duty?.paused), team,
           currentId: current?.id ?? null,
           cancelled: items.filter(ticket => ticket.status === 'cancelled' && !ticket.numberReleased)
             .map(({ id, label }) => ({ id, label })),
@@ -142,7 +142,7 @@ export function mountOperations(api, { queueClock, requireRole, push, deliverNot
     });
     const choices = Object.entries(catalog).map(([id, service]) => ({ id, name: service.name, mode: service.mode, rooms: serviceRooms(id, service) }));
     res.json({ day, handoffs, queues, canCheckIn: access.outside, canEditVisits: access.desk, canWalkIn: access.canWalkIn,
-      canReschedule: Boolean(access.canWalkIn || staffEntries.length),
+      canReschedule: Boolean(access.canReschedule || staffEntries.length),
       services: access.outside || access.canWalkIn || access.teamRooms.size || staffEntries.length ? choices : [],
       fileRequests: visibleFileRequests(state, req.user, clock, visible) });
   });

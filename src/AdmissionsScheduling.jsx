@@ -1,12 +1,9 @@
-import { useState } from 'react';
-import { Hand } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ClipboardList, FileSpreadsheet, Hand, Plus, Settings, Shield, UserCheck } from 'lucide-react';
 import { membershipRoleLabels } from './admissions-components.jsx';
 import { ErrorNote, LoadingScreen, Section, useData } from './components.jsx';
 import { date, downloadExcel } from './api.js';
-import TaskBuilder, { capabilityNames } from './AdmissionsTaskBuilder.jsx';
-
-// Legacy room capabilities duplicate room_007 / room_oob and must not be offered as separate tools.
-const legacyRoomCapabilities = new Set(['room:Room 007', 'room:Room OOB']);
+import TaskBuilder, { toolLabel } from './AdmissionsTaskBuilder.jsx';
 
 function matches(item, scope) {
   return item.teamId === scope.teamId && item.seasonId === scope.seasonId;
@@ -16,15 +13,70 @@ function shortDate(value) {
   return value ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value)) : '';
 }
 
-function capabilityLabel(key) {
-  return capabilityNames[key] ?? key.replace(/^(capability|room):/, '');
+// One chip per tool, so a leader gives each task exactly the usher tools it needs.
+function ToolChecks({ tools, chosen, onToggle, disabled }) {
+  return <fieldset className="admissions-tool-checks" disabled={disabled}>
+    <legend>Tools</legend>
+    <div className="admissions-tool-chip-grid">
+      {tools.map(tool => <label key={tool} className="admissions-weekday-chip admissions-tool-chip">
+        <input type="checkbox" name="tools" value={tool}
+          {...(onToggle ? { checked: chosen.includes(tool), onChange: () => onToggle(tool) } : { defaultChecked: chosen.includes(tool) })} />
+        {toolLabel(tool)}
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
+function TaskCreation({ scope, presets, tools, save, busy }) {
+  const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
+  async function add(input) {
+    setAdding(true);
+    setError('');
+    try {
+      return await save('/admissions/tasks', 'POST', { ...scope, ...input }, {
+        onError: failure => setError(failure.message),
+      });
+    } finally { setAdding(false); }
+  }
+  return <div className="stack admissions-task-create">
+    {presets.length > 0 && <div className="admissions-preset-bar">
+      <span className="admissions-preset-label">Quick add</span>
+      <div className="admissions-actions">
+        {presets.map(preset => <button key={preset.name} type="button" className="button secondary admissions-preset-btn"
+          disabled={busy || adding} onClick={() => add(preset)}>
+          <Plus size={14} aria-hidden="true" /> {preset.name}
+        </button>)}
+      </div>
+    </div>}
+    <form className="stack admissions-task-create-form" onSubmit={async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const values = new FormData(form);
+      if (await add({ name: values.get('name'), tools: values.getAll('tools') })) form.reset();
+    }}>
+      <div className="admissions-task-create-row">
+        <label>Custom task name<input name="name" placeholder="e.g. Gate A, Runner K" required maxLength={100} /></label>
+        <button className="button primary" disabled={busy || adding}>
+          <Plus size={15} aria-hidden="true" /> Add task
+        </button>
+      </div>
+      <ToolChecks tools={tools} chosen={['scan', 'walk_in']} />
+    </form>
+    <ErrorNote message={error} />
+  </div>;
 }
 
 function BatchForm({ scope, batch, members, submit, busy, onCreated, onReload }) {
+  const [start, setStart] = useState(batch?.start ?? '');
+  const [endOverride, setEndOverride] = useState(batch?.end ?? null);
   const [exceptions, setExceptions] = useState(batch?.exceptions ?? []);
   const [selected, setSelected] = useState(() => new Set(batch?.members ?? []));
   const [baseRevision, setBaseRevision] = useState(batch?.revision ?? 0);
   const stale = Boolean(batch) && batch.revision > baseRevision;
+  const defaultEnd = new Date(start + 'T00:00:00Z');
+  defaultEnd.setUTCDate(defaultEnd.getUTCDate() + 14);
+  const end = endOverride ?? (Number.isFinite(defaultEnd.getTime()) ? defaultEnd.toISOString().split('T')[0] : '');
   async function send(form, asNew) {
     const values = new FormData(form);
     const input = {
@@ -47,8 +99,8 @@ function BatchForm({ scope, batch, members, submit, busy, onCreated, onReload })
     </div>}
     <label>Batch name<input name="name" defaultValue={batch?.name} maxLength={100} required /></label>
     <div className="admissions-fields">
-      <label>Start date<input name="start" type="date" defaultValue={batch?.start} required /></label>
-      <label>End date<input name="end" type="date" defaultValue={batch?.end} required /></label>
+      <label>Start date<input name="start" type="date" value={start} onChange={event => setStart(event.target.value)} required /></label>
+      <label>End date<input name="end" type="date" value={end} onChange={event => setEndOverride(event.target.value)} required /></label>
       <label>Start time<input name="workStart" type="time" defaultValue={batch?.workStart ?? '08:30'} required /></label>
       <label>End time<input name="workEnd" type="time" defaultValue={batch?.workEnd ?? '16:00'} required /></label>
     </div>
@@ -117,7 +169,7 @@ function Attendance({ own, data, submit, busy }) {
   return <Section title="My attendance">
     <div className="panel stack">
       {own.length > 1 && <label>Season<select value={memberId} onChange={event => setMemberId(event.target.value)}>
-        {own.map(member => <option key={member.id} value={member.id}>{member.seasonName} · {member.role}</option>)}
+        {own.map(member => <option key={member.id} value={member.id}>{member.seasonName} · {membershipRoleLabels[member.role] ?? member.role}</option>)}
       </select></label>}
       <p><strong>{records.length}</strong> attendance days</p>
       {records.length > 0 && <ul className="stack admissions-plain-list">
@@ -210,6 +262,7 @@ function MyDay({ data, work, save, busy, taskNames, memberNames, memberAction })
 
 // Leader, assistant, backup or Office: who is here for the selected day, with "Mark present" for people who forgot.
 function WhoIsHere({ work, members, schedule, save, busy, scope, memberNames, taskNames }) {
+  const [filter, setFilter] = useState('all');
   const day = work.day;
   const assigned = schedule?.published ?? [];
   const assignedIds = new Set(assigned.map(item => item.memberId));
@@ -219,6 +272,8 @@ function WhoIsHere({ work, members, schedule, save, busy, scope, memberNames, ta
     .sort((a, b) => Number(Boolean(a.presence)) - Number(Boolean(b.presence)) ||
       (memberNames.get(a.memberId) ?? '').localeCompare(memberNames.get(b.memberId) ?? ''));
   const here = rows.filter(row => row.presence).length;
+  const missing = rows.length - here;
+  const visible = rows.filter(row => filter === 'all' || (filter === 'here' ? Boolean(row.presence) : !row.presence));
   const canMark = day <= work.today;
   const mark = (memberId, present) => save('/admissions/attendance/mark', 'POST', { ...scope, memberId, day, present });
   return <div className="panel admissions-board-card">
@@ -227,11 +282,18 @@ function WhoIsHere({ work, members, schedule, save, busy, scope, memberNames, ta
         <span className="admissions-board-eyebrow">{shortDate(day)}</span>
         <strong className="admissions-board-count">{here} of {rows.length} here</strong>
       </div>
+      {rows.length > 0 && (
+        <div className="admissions-mini-filter is-on-dark" role="group" aria-label="Filter attendance">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All ({rows.length})</button>
+          <button type="button" aria-pressed={filter === 'missing'} onClick={() => setFilter('missing')}>Not here ({missing})</button>
+          <button type="button" aria-pressed={filter === 'here'} onClick={() => setFilter('here')}>Here ({here})</button>
+        </div>
+      )}
     </div>
     <div className="admissions-board-body">
-      {!schedule?.published && <p className="muted">Publish the day's tasks first. Each person then taps “I'm here” on their task.</p>}
-      {rows.length > 0 && <ul className="stack admissions-plain-list">
-        {rows.map(row => <li className="admissions-published-item admissions-here-row" key={row.memberId}>
+      {!schedule?.published && <p className="muted">Publish the day's roles first. Each person then taps “I'm here” on their role.</p>}
+      {visible.length > 0 ? <ul className="stack admissions-plain-list">
+        {visible.map(row => <li className="admissions-published-item admissions-here-row" key={row.memberId}>
           <div className="admissions-here-name">
             <strong>{memberNames.get(row.memberId) ?? 'Former member'}</strong>
             <span className="muted">{row.taskId ? taskNames.get(row.taskId) ?? 'Task' : 'No task'}</span>
@@ -241,7 +303,7 @@ function WhoIsHere({ work, members, schedule, save, busy, scope, memberNames, ta
             ? <button type="button" className="text-button" disabled={busy} onClick={() => mark(row.memberId, false)}>Undo</button>
             : <button type="button" className="button secondary" disabled={busy} onClick={() => mark(row.memberId, true)}>Mark present</button>)}
         </li>)}
-      </ul>}
+      </ul> : rows.length > 0 && <p className="muted">No members in this filter.</p>}
     </div>
   </div>;
 }
@@ -249,13 +311,13 @@ function WhoIsHere({ work, members, schedule, save, busy, scope, memberNames, ta
 function Backups({ work, scope, members, save, busy, memberNames }) {
   const list = (work.backups ?? []).filter(item => matches(item, scope));
   const ordinary = members.filter(member => !['leader', 'assistant'].includes(member.role));
-  return <Section title="Backup when you're away">
+  return <Section title="Day lead when you're away">
     <form className="panel stack" onSubmit={async event => {
       event.preventDefault();
       const form = event.currentTarget;
       if (await save('/admissions/backups', 'POST', { ...scope, ...Object.fromEntries(new FormData(form)) })) form.reset();
     }}>
-      <p className="muted">On these dates the backup can assign and publish daily tasks, give cover, mark attendance and handle file requests. They cannot change the roster.</p>
+      <p className="muted">A day lead runs the team on these dates: assigns and publishes daily tasks, marks attendance and handles file requests. They cannot change the members.</p>
       {list.map(item => <div className="admissions-published-item" key={item.id}>
         <strong>{memberNames.get(item.memberId) ?? 'Former member'}</strong>
         <span className="pill">{shortDate(item.start)}{item.end !== item.start && ' – ' + shortDate(item.end)}</span>
@@ -267,34 +329,15 @@ function Backups({ work, scope, members, save, busy, memberNames }) {
           <label>From<input name="start" type="date" defaultValue={work.today} min={work.today} required /></label>
           <label>To<input name="end" type="date" defaultValue={work.today} min={work.today} required /></label>
         </div>
-        <div className="admissions-actions"><button className="button primary" disabled={busy}>Name backup</button></div>
+        <div className="admissions-actions"><button className="button primary" disabled={busy}>Name day lead</button></div>
       </> : <p className="muted">Add juniors or seniors to the team first.</p>}
     </form>
   </Section>;
 }
 
-function Coverage({ scope, members, capabilities, activeCoverage, save, busy, memberNames }) {
-  return <Section title="Temporary tool access (today only)">
-    <form className="panel stack" onSubmit={event => {
-      event.preventDefault();
-      const input = Object.fromEntries(new FormData(event.currentTarget));
-      save('/admissions/coverage', 'POST', { ...scope, ...input, active: input.active === 'true' });
-    }}>
-      <p className="muted">For break cover: lets someone use a tool today without changing tasks or attendance.</p>
-      {activeCoverage.map(item => <div className="admissions-published-item" key={item.memberId + item.capability}>
-        <strong>{memberNames.get(item.memberId) ?? 'Former member'}</strong><span className="pill">{capabilityLabel(item.capability)}</span>
-      </div>)}
-      <div className="admissions-fields">
-        <label>Member<select name="memberId">{members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
-        <label>Tool<select name="capability">{capabilities.map(key => <option key={key} value={key}>{capabilityLabel(key)}</option>)}</select></label>
-        <label>Access<select name="active"><option value="true">Give</option><option value="false">Remove</option></select></label>
-      </div>
-      <div className="admissions-actions"><button className="button secondary" disabled={busy}>Save</button></div>
-    </form>
-  </Section>;
-}
-
 export default function AdmissionsScheduling({ data, submit, busy, oversight = false, initialDay = '', initialScope = '', memberAction = null }) {
+  const hereTab = useRef(null);
+  const setupTab = useRef(null);
   const [scopeKey, setScopeKey] = useState(initialScope);
   const [day, setDay] = useState(initialDay);
   const [tab, setTab] = useState('tasks');
@@ -378,49 +421,126 @@ export default function AdmissionsScheduling({ data, submit, busy, oversight = f
   // Leader, assistant, backup or Admissions Office view.
   const backupOnly = !oversight && !(data.managedScopes ?? []).some(item => matches(item, scope));
   const tasks = work.tasks.filter(item => matches(item, scope));
-  const capabilities = work.capabilities.filter(capability => !legacyRoomCapabilities.has(capability));
+  const tools = work.tools ?? [];
   const members = data.memberships.filter(item => item.active && matches(item, scope));
   const schedule = work.schedules.find(item => matches(item, scope));
   const expected = work.expected.find(item => matches(item, scope))?.memberIds ?? [];
   const batches = work.batches.filter(item => matches(item, scope));
   const batch = batches.find(item => item.id === batchId) ?? (batchId && createdBatch?.id === batchId ? createdBatch : undefined);
   const pending = work.corrections.filter(item => matches(item, scope) && item.status === 'pending');
-  const activeCoverage = (work.coverage ?? []).filter(item => matches(item, scope) && item.active);
   const assignedCount = schedule?.published?.length ?? 0;
+  const draftCount = (schedule?.draft ?? schedule?.published ?? []).length;
   const hereCount = (schedule?.published ?? []).filter(item => presenceFor(work, item.memberId, work.day)).length;
   const hereLabel = assignedCount ? `Who's here (${hereCount}/${assignedCount})` : "Who's here";
   const tabs = backupOnly
-    ? [['tasks', 'Daily tasks'], ['here', hereLabel], ['cover', 'Cover']]
-    : [['tasks', 'Daily tasks'], ['here', hereLabel], ['cover', 'Cover & backup'], ['batches', 'Batches'], ['types', 'Task types'],
-      ['attendance', pending.length ? `Attendance (${pending.length})` : 'Attendance']];
+    ? [['tasks', ClipboardList, 'Daily tasks'], ['here', UserCheck, hereLabel]]
+    : [
+        ['tasks', ClipboardList, 'Daily tasks'],
+        ['here', UserCheck, hereLabel],
+        ['setup', Settings, 'Setup'],
+        ['attendance', FileSpreadsheet, pending.length ? `Attendance (${pending.length})` : 'Attendance'],
+      ];
   const activeTab = tabs.some(([key]) => key === tab) ? tab : 'tasks';
+  const orderedTasks = [...tasks].sort((a, b) => b.tools.length - a.tools.length || a.name.localeCompare(b.name));
+  const assignedByTask = new Map();
+  for (const item of (schedule?.draft ?? schedule?.published ?? [])) {
+    assignedByTask.set(item.taskId, (assignedByTask.get(item.taskId) ?? 0) + 1);
+  }
+  const rolePresets = [
+    { name: 'Outside Desk', tools: ['scan', 'walk_in', 'desk'] },
+    { name: 'Outside', tools: ['scan', 'walk_in'] },
+    { name: 'Room 007', tools: ['room_007'] },
+    { name: 'Room OOB', tools: ['room_oob'] },
+    { name: 'Runner', tools: ['scan', 'walk_in'] },
+    { name: 'Tent', tools: ['scan', 'walk_in'] },
+  ].filter(preset => !tasks.some(item => item.name.trim().toLowerCase() === preset.name.toLowerCase()));
+  const taskCreation = <TaskCreation key={scopeKeyOf(scope)} scope={scope} presets={rolePresets}
+    tools={tools} save={save} busy={busy} />;
 
   return <>
     {connection}
     {isToday && myDay}
-    <div className="panel admissions-filter-bar">
-      {dateControl}
-      {scopes.length > 1 && <label>Team<select value={scopeKeyOf(scope)} disabled={busy} onChange={event => { setScopeKey(event.target.value); setBatchId(''); }}>
-        {scopes.map(item => <option key={scopeKeyOf(item)} value={scopeKeyOf(item)}>{scopeName(item)}</option>)}
-      </select></label>}
+    <div className="panel admissions-schedule-bar">
+      <div className="admissions-schedule-controls">
+        {dateControl}
+        {scopes.length > 1 && <label>Team<select value={scopeKeyOf(scope)} disabled={busy} onChange={event => { setScopeKey(event.target.value); setBatchId(''); }}>
+          {scopes.map(item => <option key={scopeKeyOf(item)} value={scopeKeyOf(item)}>{scopeName(item)}</option>)}
+        </select></label>}
+      </div>
+      <div className="admissions-schedule-stats" aria-label="Day summary">
+        <span className="pill">{draftCount}/{members.length} assigned</span>
+        <span className={hereCount > 0 ? 'pill live-pill' : 'pill'}>{hereCount} here</span>
+        <span className="pill">{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}</span>
+      </div>
     </div>
     <div className="ticket-tabs admissions-tabs" aria-label="Schedule sections">
-      {tabs.map(([key, label]) => <button type="button" key={key} aria-pressed={activeTab === key} onClick={() => setTab(key)}>{label}</button>)}
+      {tabs.map(([key, TabIcon, label]) => (
+        <button type="button" key={key} ref={key === 'here' ? hereTab : key === 'setup' ? setupTab : undefined} aria-pressed={activeTab === key} onClick={() => setTab(key)}>
+          <TabIcon size={15} aria-hidden="true" />
+          <span>{label}</span>
+        </button>
+      ))}
     </div>
 
-    {activeTab === 'tasks' && <TaskBuilder key={[scope.teamId, scope.seasonId, work.day].join(':')} scope={scope} canPublish={work.day <= work.today}
-      day={work.day} members={members} tasks={tasks} schedule={schedule} expected={expected} submit={save} busy={busy} />}
+    <div hidden={activeTab !== 'tasks'}>
+      <TaskBuilder key={[scope.teamId, scope.seasonId, work.day].join(':')} scope={scope} canPublish={work.day <= work.today}
+        day={work.day} members={members} tasks={tasks} schedule={schedule} expected={expected} submit={save} busy={busy}
+        onShowAttendance={() => { setTab('here'); hereTab.current?.focus(); }}
+        setup={!backupOnly && !tasks.length && <div className="admissions-actions">
+          <p className="muted">No tasks yet. Add the day's roles, such as Outside Desk or Room 007, in Setup.</p>
+          <button type="button" className="button primary" onClick={() => { setTab('setup'); setupTab.current?.focus(); }}><Plus size={15} aria-hidden="true" /> Add tasks</button>
+        </div>} />
+    </div>
 
     {activeTab === 'here' && <WhoIsHere work={work} members={members} schedule={schedule} save={save} busy={busy} scope={scope}
       memberNames={memberNames} taskNames={taskNames} />}
 
-    {activeTab === 'cover' && <>
-      {members.length > 0 && <Coverage scope={scope} members={members} capabilities={capabilities} activeCoverage={activeCoverage}
-        save={save} busy={busy} memberNames={memberNames} />}
-      {!backupOnly && <Backups work={work} scope={scope} members={members} save={save} busy={busy} memberNames={memberNames} />}
-    </>}
-
-    {activeTab === 'batches' && <div className="stack">
+    {activeTab === 'setup' && <div className="stack">
+      <div className="panel admissions-board-card">
+        <div className="admissions-board-head">
+          <div>
+            <span className="admissions-board-eyebrow">Daily tasks &amp; tool access</span>
+            <strong className="admissions-board-count">Tasks &amp; tools</strong>
+          </div>
+          <span className="pill admissions-board-status">{tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}</span>
+        </div>
+        <div className="admissions-board-body">
+          {taskCreation}
+          {orderedTasks.length > 0 ? <ul className="stack admissions-plain-list">
+            {orderedTasks.map(task => {
+              const count = assignedByTask.get(task.id) ?? 0;
+              return <li className="admissions-published-item admissions-here-row" key={task.id}>
+                <div className="admissions-here-name">
+                  <strong>{task.name}</strong>
+                  <span className="admissions-pills">
+                    {task.tools.length
+                      ? task.tools.map(tool => <span key={tool} className="admissions-tool-badge"><Shield size={11} aria-hidden="true" /> {toolLabel(tool)}</span>)
+                      : <span className="muted">No tools (attendance only)</span>}
+                    {count > 0 && <span className="muted">· {count} assigned</span>}
+                  </span>
+                </div>
+                <details className="admissions-task-tool">
+                  <summary>Change tools</summary>
+                  <ToolChecks tools={[...new Set([...tools, ...task.tools])]} chosen={task.tools} disabled={busy}
+                    onToggle={tool => save('/admissions/tasks/update', 'POST', { ...scope, id: task.id,
+                      tools: task.tools.includes(tool) ? task.tools.filter(item => item !== tool) : [...task.tools, tool] })} />
+                </details>
+              </li>;
+            })}
+          </ul> : null}
+          <details>
+            <summary>What do tools do?</summary>
+          <dl className="admissions-tool-guide">
+            <div><dt>Scan arrivals</dt><dd>Checks in visitors who booked, by QR or ticket number.</dd></div>
+            <div><dt>Walk-ins</dt><dd>Registers visitors who arrive without a booking.</dd></div>
+            <div><dt>Desk control</dt><dd>Edits visit details, moves visitors between rooms and sees every room. Includes scanning.</dd></div>
+            <div><dt>A room (Room 007, Room OOB…)</dt><dd>Sees that room&rsquo;s visitors and prepares their files.</dd></div>
+            <div><dt>Everyone on a task</dt><dd>Taps &ldquo;I&rsquo;m here&rdquo; and can move a visitor&rsquo;s booking to another day.</dd></div>
+            <div><dt>Team Leader, Assistant Leader, day lead</dt><dd>Assign and publish tasks, mark attendance and handle file requests. Team Leaders and Assistants can manage team members.</dd></div>
+          </dl>
+          </details>
+        </div>
+      </div>
       <div className="panel admissions-board-card">
         <div className="admissions-board-head">
           <div>
@@ -441,41 +561,7 @@ export default function AdmissionsScheduling({ data, submit, busy, oversight = f
         scope={scope} batch={batch} members={members} submit={save} busy={busy}
         onCreated={result => { setCreatedBatch(result); setBatchId(result.id ?? ''); setBatchFormVersion(version => version + 1); }}
         onReload={() => setBatchFormVersion(version => version + 1)} />
-    </div>}
-
-    {activeTab === 'types' && <div className="panel admissions-board-card">
-      <div className="admissions-board-head">
-        <div>
-          <span className="admissions-board-eyebrow">Team roles</span>
-          <strong className="admissions-board-count">Task types</strong>
-        </div>
-        <span className="pill admissions-board-status">{tasks.length} {tasks.length === 1 ? 'type' : 'types'}</span>
-      </div>
-      <div className="admissions-board-body">
-        {tasks.length > 0 ? <ul className="stack admissions-plain-list">
-          {tasks.map(task => <li className="admissions-published-item admissions-here-row" key={task.id}>
-            <strong>{task.name}</strong>
-            <label className="admissions-task-tool">Tool<select value={task.capability ?? ''} disabled={busy}
-              aria-label={'Tool for ' + task.name}
-              onChange={event => save('/admissions/tasks/update', 'POST', { ...scope, id: task.id, capability: event.target.value })}>
-              <option value="">None</option>
-              {capabilities.map(key => <option key={key} value={key}>{capabilityLabel(key)}</option>)}
-            </select></label>
-          </li>)}
-        </ul> : <p className="muted admissions-empty-inline">No task types yet. Examples: Outside, Runner K, Tent, 007, OOB.</p>}
-        <form className="admissions-fields" onSubmit={async event => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          if (await save('/admissions/tasks', 'POST', { ...scope, ...Object.fromEntries(new FormData(form)) })) form.reset();
-        }}>
-          <label>New task<input name="name" placeholder="e.g. Outside" required maxLength={100} /></label>
-          <label>Unlocks tool<select name="capability"><option value="">None</option>
-            {capabilities.map(key => <option key={key} value={key}>{capabilityLabel(key)}</option>)}
-          </select></label>
-          <div className="admissions-actions"><button className="button primary" disabled={busy}>Add task</button></div>
-        </form>
-        <p className="muted">Every published task can check visitors in. A room tool also opens that room's visitors and files.</p>
-      </div>
+      <Backups work={work} scope={scope} members={members} save={save} busy={busy} memberNames={memberNames} />
     </div>}
 
     {activeTab === 'attendance' && <>

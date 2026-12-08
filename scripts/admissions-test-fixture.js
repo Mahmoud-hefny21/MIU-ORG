@@ -27,6 +27,7 @@ export async function admissionsFixture(port = 0) {
     admin: 'admin', office: 'admissions_office', leader: 'student', assistant: 'student',
     outside: 'student', inside: 'student', oob: 'student', stranger: 'student',
     legacy: 'outside', first: 'registrar', second: 'registrar', applicant: 'applicant',
+    advising: 'advising_staff', finance: 'finance_staff',
   };
   const hash = hashPassword(fixturePassword);
   const accounts = Object.entries(roles).map(([id, role]) => ({
