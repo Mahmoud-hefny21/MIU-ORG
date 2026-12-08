@@ -39,7 +39,11 @@ function AccountForm({ save, busy, onClose }) {
         {Object.entries(roles).filter(([key]) => key !== 'disabled').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
       <label>Display name<input name="name" placeholder="e.g. Sara Ahmed" maxLength={120} required /></label>
-      <label>{applicant ? 'Username' : 'MIU email'}<input key={applicant ? 'username' : 'email'} name="identifier" placeholder={applicant ? 'e.g. applicant2026' : 'name@miuegypt.edu.eg'} type={applicant ? 'text' : 'email'} maxLength={190} required /></label>
+      <label>{applicant ? 'Username' : 'MIU email'}<input key={applicant ? 'username' : 'email'} name="identifier"
+        placeholder={applicant ? 'e.g. mahmoud2406700' : 'name2406700@miuegypt.edu.eg'} type={applicant ? 'text' : 'email'} maxLength={190} required
+        {...(applicant && { pattern: '[A-Za-z][A-Za-z._\-]*[0-9]{7}', title: 'First name + year + ID, for example mahmoud2406700' })} />
+        {applicant && <small className="muted">First name + year + ID. mahmoud2406700 gives MIU ID 2024/06700.</small>}
+      </label>
       {applicant && <label>Initial password<input name="password" type="password" placeholder="Min. 12 characters" autoComplete="new-password" minLength={12} maxLength={200} required /></label>}
     </div>
     <div className="admissions-actions">

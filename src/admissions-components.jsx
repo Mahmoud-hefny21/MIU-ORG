@@ -3,8 +3,11 @@ import { Star, Users } from 'lucide-react';
 import { api, date } from './api.js';
 import { DashboardHeading, ErrorNote, LoadingScreen, MobileOverflowMenu, Section, useData } from './components.jsx';
 import './admissions.css';
+import { FacultySelect } from './CustomerDetails.jsx';
+import { formatMiuId, miuIdExample, miuIdFromLogin, normalizeMiuId } from './miu-id.js';
+import { membershipRoleLabels } from './role-labels.js';
 
-export const membershipRoleLabels = { junior: 'Junior', senior: 'Senior', senior_star: 'Senior Star', assistant: 'Team Leader Assistant', leader: 'Team Leader' };
+export { membershipRoleLabels };
 const roleLabels = membershipRoleLabels;
 const ordinaryRoles = ['junior', 'senior', 'senior_star'];
 
@@ -117,9 +120,9 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
               <option value="true">Active</option><option value="false">Removed</option>
             </select></label>
             <label>Name<input name="name" defaultValue={member.name} maxLength={120} required /></label>
-            <label>Student ID<input name="studentId" defaultValue={member.studentId} pattern="[0-9]+" inputMode="numeric" maxLength={30} required /></label>
+            <label>Student ID<input name="studentId" defaultValue={formatMiuId(member.studentId)} placeholder={miuIdExample} inputMode="decimal" onBlur={event => { event.currentTarget.value = normalizeMiuId(event.currentTarget.value); }} maxLength={30} required /></label>
             <label>Study year<input name="studyYear" type="number" min="1" max="7" defaultValue={member.studyYear} /></label>
-            <label>Faculty<input name="faculty" defaultValue={member.faculty} maxLength={120} /></label>
+            <label>Faculty<FacultySelect staff defaultValue={member.faculty ?? ''} /></label>
             <label>Major<input name="major" defaultValue={member.major} maxLength={120} /></label>
             <label>Phone<input name="phone" type="tel" defaultValue={member.phone} maxLength={32} /></label>
           </div>
@@ -138,10 +141,14 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
       <h3>Add member</h3>
       <div className="admissions-fields">
         <label>Name<input name="name" placeholder="e.g. Sara Ahmed" maxLength={120} required /></label>
-        <label>MIU email<input name="email" type="email" placeholder="name@miuegypt.edu.eg" maxLength={190} required /></label>
-        <label>Student ID<input name="studentId" placeholder="e.g. 202401234" inputMode="numeric" pattern="[0-9]+" maxLength={30} required /></label>
+        <label>MIU email<input name="email" type="email" placeholder="name2406700@miuegypt.edu.eg" maxLength={190} required onBlur={event => {
+          const id = event.currentTarget.form.elements.studentId;
+          const fromLogin = miuIdFromLogin({ email: event.currentTarget.value });
+          if (fromLogin && !id.value) id.value = fromLogin.miuId;
+        }} /></label>
+        <label>Student ID<input name="studentId" placeholder={miuIdExample} inputMode="decimal" onBlur={event => { event.currentTarget.value = normalizeMiuId(event.currentTarget.value); }} maxLength={30} required /></label>
         <label>Study year<input name="studyYear" type="number" min="1" max="7" /></label>
-        <label>Faculty<input name="faculty" placeholder="e.g. Computer Science" maxLength={120} /></label>
+        <label>Faculty<FacultySelect staff defaultValue="" /></label>
         <label>Major<input name="major" placeholder="e.g. Software Engineering" maxLength={120} /></label>
         <label>Phone<input name="phone" type="tel" placeholder="01xxxxxxxxx" maxLength={32} /></label>
         <label>Role<select name="role">

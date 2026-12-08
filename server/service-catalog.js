@@ -1,4 +1,5 @@
 import { requireCondition } from './validation.js';
+import { facultyName } from '../src/miu-id.js';
 
 export const services = {
   registrar: { name: 'Registrar', role: 'applicant', prefix: 'R', description: 'Complete your registration and submit your documents.', location: 'Registrar Office' },
@@ -26,7 +27,7 @@ export function getService(state, id) {
 export function serviceRoom(service, input) {
   const rules = service.routing ?? [];
   const normalized = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
-  const match = rules.find(rule => (!rule.faculty || rule.faculty.toLowerCase() === normalized(input.faculty)) &&
+  const match = rules.find(rule => (!rule.faculty || normalized(facultyName(rule.faculty)) === normalized(facultyName(input.faculty))) &&
     (!rule.major || rule.major.toLowerCase() === normalized(input.major)));
   const educationRoom = Object.hasOwn(rooms, input.education) ? rooms[input.education] : null;
   return match?.room ?? (service.educationRouting ? educationRoom : null) ?? service.location;
@@ -37,7 +38,7 @@ export function canBookPhysical(service) {
 }
 
 export function serviceRooms(key, service) {
-  return [...new Set([service.location, ...(service.routing ?? []).map(rule => rule.room),
+  return [...new Set([service.location, ...(service.rooms ?? []), ...(service.routing ?? []).map(rule => rule.room),
     ...(key === 'registrar' ? Object.values(rooms) : [])])];
 }
 
@@ -64,13 +65,17 @@ export function saveService(state, key, input) {
     const url = URL.parse(onlineUrl);
     requireCondition(url?.protocol === 'https:' && !url.username && !url.password, 'Enter an official HTTPS URL.');
   }
+  // Extra rooms where the same service is also served (each room keeps its own queue and numbers).
+  const extraRooms = input.rooms ?? previous?.rooms ?? [];
+  requireCondition(Array.isArray(extraRooms) && extraRooms.length <= 30 && extraRooms.every(room =>
+    typeof room === 'string' && room.trim().length > 0 && room.trim().length <= 100), 'Enter valid room names.');
   const routing = input.routing ?? previous?.routing ?? [];
   requireCondition(Array.isArray(routing) && routing.length <= 50 && routing.every(rule =>
     rule && typeof rule.room === 'string' && rule.room.trim().length > 0 && rule.room.length <= 100 &&
     [rule.faculty, rule.major].every(value => value === undefined || typeof value === 'string' && value.length <= 100) &&
     (rule.faculty?.trim() || rule.major?.trim())), 'Enter valid faculty or major routing rules.');
-  const service = { name, prefix, role, mode, location, onlineUrl, routing: routing.map(rule => ({
-    room: rule.room.trim(), faculty: rule.faculty?.trim() ?? '', major: rule.major?.trim() ?? '',
+  const service = { name, prefix, role, mode, location, rooms: [...new Set(extraRooms.map(room => room.trim()))].filter(room => room !== location), onlineUrl, routing: routing.map(rule => ({
+    room: rule.room.trim(), faculty: facultyName(rule.faculty ?? ''), major: rule.major?.trim() ?? '',
   })), description: field('description', 400), instructions: field('instructions', 1500), code: field('code', 8).toUpperCase(),
   fileRequirement: field('fileRequirement', 120), educationRouting: key === 'registrar',
   waitForFile: input.waitForFile === true, staffRole };

@@ -12,17 +12,22 @@ import { getService, serviceCatalog } from './service-catalog.js';
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
+import { canReleaseQueueNumber, canRestoreQueueNumber } from './queue-numbering.js';
 import { brandImageUrl } from './media.js';
 import { mountOperations } from './operations.js';
-import { arrivalHours, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms } from './queue.js';
+import { arrivalHours, arrivalQrExpired, arrivalRoomClosed, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms } from './queue.js';
+import { customerProfile, saveCustomerProfile } from './customer-profile.js';
+import { formatMiuId, miuIdFromLogin } from '../src/miu-id.js';
 
 export async function createApp(env = process.env, { store: injectedStore, accounts, clock: queueClock = cairoNow } = {}) {
   const store = injectedStore || await createStore(env.APP_MODE || 'local', databaseSettings(env));
   const auth = createAuth({ pool: store.pool, accounts, googleClientId: env.GOOGLE_CLIENT_ID, secure: env.COOKIE_SECURE === 'true' });
+  await auth.retireLegacyUshers();
   async function sessionView(user) {
     if (!user) return null;
     const admissions = verifiedStudentEmail(user) && linkedMemberships(await store.read(), user).length > 0;
-    return { ...publicUser(user), ...(admissions && { admissions }) };
+    const miuId = miuIdFromLogin(user)?.miuId;
+    return { ...publicUser(user), ...(miuId && { miuId }), ...(admissions && { admissions }) };
   }
   const push = createPush(pushSettings(env));
   async function deliverNotices(req, notices) {
@@ -77,10 +82,15 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     res.json({ user: await sessionView(await auth.read(req)) });
   });
   api.post('/session/password', signInLimit, async (req, res) => {
-    res.json({ user: await auth.session(req, res, await auth.password(req.body.username, req.body.password)) });
+    const user = await auth.password(req.body.username, req.body.password);
+    await auth.session(req, res, user);
+    // The full session view, so an usher sees the Usher button straight after signing in.
+    res.json({ user: await sessionView(user) });
   });
   api.post('/session/google', signInLimit, async (req, res) => {
-    res.json({ user: await auth.session(req, res, await auth.google(req.body.credential)) });
+    const user = await auth.google(req.body.credential);
+    await auth.session(req, res, user);
+    res.json({ user: await sessionView(user) });
   });
   api.post('/session/logout', async (req, res) => {
     await auth.logout(req, res);
@@ -110,32 +120,45 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     return key;
   };
   const serializeTicket = (state, ticket) => {
-    const { token, id, service, label, day, start, end, room, status, checkedInAt, admittedLate, replacedAt } = ticket;
+    const { token, id, service, label, day, start, end, room, status, checkedInAt, admittedLate, replacedAt, visit, note } = ticket;
+    const now = queueClock();
     return {
       token, id, service, serviceName: getService(state, service)?.name, label, day, start, end, room, status,
+      qrExpired: arrivalQrExpired(state, ticket, now),
+      checkInClosed: status === 'booked' && arrivalRoomClosed(state, ticket, now),
       ...(checkedInAt && { checkedInAt }),
       ...(admittedLate && { admittedLate }),
       ...(replacedAt && { replacedAt }),
+      ...(visit?.studentId && { studentId: formatMiuId(visit.studentId) }),
+      ...(visit && { visit }),
+      ...(note && { note }),
       ...queueStatus(state, service, day, ticket),
     };
   };
-  const customerRole = role => (['outside', 'inside_007', 'inside_oob'].includes(role) ? 'student' : role);
 
   const eligibleServices = (state, role) => Object.entries(serviceCatalog(state)).filter(([, service]) => service.role === role)
       .map(([id, { name, description, location, mode, onlineUrl, instructions, routing, role, prefix }]) =>
         ({ id, name, description, location, mode, onlineUrl, instructions, role, prefix, routed: Boolean(routing?.length) }));
   api.get('/services', async (req, res) => {
-    res.json(eligibleServices(await req.queueStore.read(), customerRole(req.user.role)));
+    res.json(eligibleServices(await req.queueStore.read(), req.user.role));
   });
+  const closingMinute = Number(arrivalHours.end.slice(0, 2)) * 60 + Number(arrivalHours.end.slice(3));
   const serviceAvailability = (state, key, user) => {
     const now = queueClock();
-    return { day: now.day, settings: arrivalHours,
-      bookingDays: bookingDays(now).map(day => ({
+    const closedToday = now.minute >= closingMinute;
+    const days = bookingDays(now)
+      .filter(day => !(closedToday && day.day === now.day))
+      .map(day => ({
         day: day.day,
         remaining: remainingDayCapacity(state, key, day),
         ...(user && { bookingState: dayBookingState(state, user, key, day.day, now) }),
-      })),
-      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day) };
+      }));
+    return { day: now.day, closedToday, settings: arrivalHours,
+      bookingDays: days,
+      rooms: key === 'registrar' ? rooms : null, ...queueStatus(state, key, now.day),
+      // Each room has its own staff and line, so the page shows the wait for the room the student's system goes to.
+      roomQueues: key === 'registrar'
+        ? Object.fromEntries([...new Set(Object.values(rooms))].map(room => [room, queueStatus(state, key, now.day, null, room)])) : null };
   };
   function customerWorkspaceRole(req) {
     const { role } = req.params;
@@ -172,12 +195,18 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   api.get('/services/:service', async (req, res) => {
     const state = await req.queueStore.read();
     const key = serviceKey(req, state);
-    requireCondition(getService(state, key).role === customerRole(req.user.role), 'Service unavailable for this account.', 403);
+    requireCondition(getService(state, key).role === req.user.role, 'Service unavailable for this account.', 403);
     res.json(serviceAvailability(state, key, req.user));
   });
   api.post('/services/:service/reservations', async (req, res) => {
     const ticket = await req.queueStore.change(state => reserve(state, req.user, serviceKey(req, state), req.body, queueClock()));
     res.status(201).json({ id: ticket.id });
+  });
+  api.get('/profile/details', async (req, res) => {
+    res.json(customerProfile(await req.queueStore.read(), req.user));
+  });
+  api.post('/profile/details', async (req, res) => {
+    res.json(await req.queueStore.change(state => saveCustomerProfile(state, req.user, req.body)));
   });
   api.get('/tickets', async (req, res) => {
     const state = await req.queueStore.read();
@@ -192,6 +221,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       requireCondition(ticket.day === req.body.day && ticket.start === req.body.start, 'Your reservation changed. Review the updated date and try again.', 409);
       ticket.status = 'cancelled';
       ticket.cancelledAt = Date.now();
+      ticket.numberReleased = canReleaseQueueNumber(state, ticket);
     });
     res.json({ ok: true });
   });
@@ -202,6 +232,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       if (ticket.status === 'booked') return;
       const now = queueClock();
       requireCondition(ticket.status === 'cancelled' && ticket.day >= now.day, 'This reservation can no longer be restored.', 409);
+      requireCondition(canRestoreQueueNumber(state, ticket), 'This ticket number has already been reassigned.', 409);
       const conflict = state.tickets.find(item =>
         item.id !== ticket.id &&
         item.accountId === req.user.id &&
@@ -211,10 +242,10 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       );
       requireCondition(!conflict, 'You already have another active reservation for this service.', 409);
       requireCondition(remainingDayCapacity(state, ticket.service, { day: ticket.day, minute: 0 }), 'That arrival day is no longer available.', 409);
-      const [hours, minutes] = arrivalHours.end.split(':').map(Number);
-      requireCondition(ticket.day !== now.day || now.minute < hours * 60 + minutes, 'Visiting hours have ended.', 409);
+      requireCondition(ticket.day !== now.day || now.minute < closingMinute, 'Visiting hours have ended.', 409);
       ticket.status = 'booked';
       delete ticket.cancelledAt;
+      delete ticket.numberReleased;
     });
     res.json({ ok: true });
   });
@@ -223,7 +254,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
     requireCondition(ticket, 'Ticket not found.', 404);
     requireCondition(ticket.status !== 'cancelled', 'This reservation was cancelled.', 409);
-    requireCondition(ticket.status === 'booked' && ticket.day >= queueClock().day, 'This arrival QR pass is no longer active.', 409);
+    requireCondition(ticket.status === 'booked' && !arrivalQrExpired(state, ticket, queueClock()), 'This arrival QR pass is no longer active.', 409);
     res.set('Cache-Control', 'no-store');
     res.type('png').send(await renderTicketQr(ticket.token, ticket.day));
   });

@@ -15,6 +15,8 @@ const pages = [
   ['operations', ClipboardList, 'Live operations', 'Ops'],
 ];
 const operationLabels = { 'check-in': 'Check in a visitor', 'walk-in': 'Register walk-in' };
+const operationLabel = data => data.primaryOperation === 'handoffs' && data.rooms?.length
+  ? 'Open ' + data.rooms.join(' & ') : operationLabels[data.primaryOperation] ?? 'Open room handoffs';
 
 const menuLinks = [
   { id: 'queue-home', icon: Home, label: 'Smart Queue Home', href: '/home' },
@@ -46,38 +48,46 @@ function Directory({ members }) {
   </Section>;
 }
 
-function viewMeta(view, leads) {
+function viewMeta(view, leads, runs = leads) {
   if (view === 'team') return { title: 'Team', subtitle: leads ? 'Contacts, members and Excel roster import.' : 'Find your teammates’ contacts.', icon: Users };
   if (view === 'updates') return { title: 'Updates & Events', subtitle: leads ? 'Announcements, events and event attendance.' : 'Announcements and events.', icon: Megaphone };
   if (view === 'operations') return { title: 'Live Operations', subtitle: 'Check-ins, walk-ins, handoffs and file requests.', icon: ClipboardList };
-  return { title: leads ? 'Daily Tasks' : 'My Day', subtitle: leads ? 'Assign today’s tasks, batches and attendance.' : 'Your task, who works with you, and your attendance.', icon: CalendarClock };
+  if (runs && !leads) return { title: 'Daily Tasks', subtitle: 'You are the team backup: assign today’s tasks, cover and attendance.', icon: CalendarClock };
+  return { title: leads ? 'Daily Tasks' : 'My Day', subtitle: leads ? 'Your day, today’s tasks, who’s here and attendance.' : 'Tap “I’m here” when you arrive, then open your tools.', icon: CalendarClock };
 }
 
 export default function AdmissionsTeam({ user }) {
   const [selection, navigate] = useAdmissionsView(pages);
   const view = selection.view;
   const leadsOf = data => data.managedScopes?.length > 0;
+  const runsOf = data => leadsOf(data) || data.backupScopes?.length > 0;
+  // Each role sees only its pages: leaders and assistants run the team, a backup runs the day,
+  // juniors and seniors get their day and updates. Live operations appears only with a published task today.
+  const pagesOf = data => pages
+    .filter(([id]) => (id !== 'team' || leadsOf(data)) && (id !== 'operations' || data.operations))
+    .map(page => page[0] === 'home' && !runsOf(data) ? ['home', CalendarClock, 'My day', 'My day'] : page);
+  const viewOf = data => pagesOf(data).some(([id]) => id === view) ? view : 'home';
+  const meta = data => viewMeta(viewOf(data), leadsOf(data), runsOf(data));
   return <AdmissionsWorkspace
-    title={data => viewMeta(view, leadsOf(data)).title}
-    subtitle={data => viewMeta(view, leadsOf(data)).subtitle}
-    icon={data => viewMeta(view, leadsOf(data)).icon}
+    title={data => meta(data).title}
+    subtitle={data => meta(data).subtitle}
+    icon={data => meta(data).icon}
     nav={data => <AdmissionsNavigation
-      pages={pages.filter(([id]) => id !== 'operations' || data.operations)
-        .map(page => page[0] === 'home' && !leadsOf(data) ? ['home', CalendarClock, 'My day', 'My day'] : page)}
-      view={view} select={navigate} team menuLinks={menuLinks} />}
-  >{({ data, submit, busy, reload }) => <>
+      pages={pagesOf(data)} view={viewOf(data)} select={navigate} team menuLinks={menuLinks} />}
+  >{({ data, submit, busy, reload }) => { const view = viewOf(data); return <>
     {view === 'home' && <AdmissionsScheduling data={data} submit={submit} busy={busy} initialDay={selection.day} initialScope={selection.scope}
-      memberAction={data.operations && <button type="button" className="button primary" onClick={() => navigate('operations', { tool: data.primaryOperation })}>
-        <ScanLine size={16} aria-hidden="true" /> {operationLabels[data.primaryOperation] ?? 'Open room handoffs'}
-      </button>} />}
-    {view === 'operations' && (data.operations ? <Operations user={user} view="admissions" initialTool={selection.tool} embedded /> : <p className="panel muted">No operational tools are assigned.</p>)}
+      memberAction={data.operations ? ({ primary }) => <button type="button" className={'button ' + (primary ? 'primary' : 'secondary')}
+        onClick={() => navigate('operations', { tool: data.primaryOperation })}>
+        <ScanLine size={16} aria-hidden="true" /> {operationLabel(data)}
+      </button> : null} />}
+    {view === 'operations' && <Operations user={user} view="admissions" initialTool={selection.tool} embedded />}
     {view === 'team' && <>
       <Directory members={data.directory} />
-      {leadsOf(data) && <details className="panel stack"><summary>Manage members</summary><MembershipEditor data={data}
+      <details className="panel stack"><summary>Manage members</summary><MembershipEditor data={data}
         members={data.memberships.filter(member => !['leader', 'assistant'].includes(member.role))}
-        submit={submit} busy={busy} /></details>}
-      {leadsOf(data) && <MembershipImport data={data} reload={reload} />}
+        submit={submit} busy={busy} /></details>
+      <MembershipImport data={data} reload={reload} />
     </>}
     {view === 'updates' && <AdmissionsCommunications data={data} submit={submit} busy={busy} />}
-  </>}</AdmissionsWorkspace>;
+  </>; }}</AdmissionsWorkspace>;
 }

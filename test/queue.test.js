@@ -5,9 +5,37 @@ import { PNG } from 'pngjs';
 import { createApp } from '../server/index.js';
 import { hashPassword, roles } from '../server/auth.js';
 import { renderTicketQr, tokenToCodeHex } from '../server/qr.js';
+import { canReleaseQueueNumber, canRestoreQueueNumber } from '../server/queue-numbering.js';
 import { decodeMiuCircleCode } from '../src/circle-decoder.js';
 import { bookingDateRingCode } from '../src/circle-schedule.js';
-import { arrivalHours, remainingDayCapacity, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
+import { arrivalHours, arrivalQrExpired, remainingDayCapacity, cairoNow, callNext, checkIn, initialState, queueStatus, reserve, setStaffDuty, uniqueToken, updateSettings } from '../server/queue.js';
+
+test('cancellation reuses only the tail number and preserves the cancelled QR identity', () => {
+  for (const customNumbering of [false, true]) {
+    const state = initialState();
+    const clock = { day: '2026-12-04', minute: 9 * 60 };
+    const book = id => reserve(state, { id, role: 'applicant', display_name: id }, 'registrar',
+      { requestId: randomUUID(), education: 'British', day: clock.day }, clock);
+    if (customNumbering) state.roomNumbering = {
+      'Room 007': { first: 1, last: 20, prefix: 'R-', digits: 3, reset: 'daily' },
+    };
+    const first = book('first');
+    const second = book('second');
+    first.status = 'cancelled';
+    first.numberReleased = canReleaseQueueNumber(state, first);
+    assert.equal(first.numberReleased, false);
+    second.status = 'cancelled';
+    second.numberReleased = canReleaseQueueNumber(state, second);
+    assert.equal(second.numberReleased, true);
+    assert.equal(canRestoreQueueNumber(state, second), true);
+    const next = book('next');
+    assert.equal(next.label, second.label);
+    assert.notEqual(next.token, second.token);
+    assert.equal(canRestoreQueueNumber(state, second), false);
+    assert.throws(() => checkIn(state, second.token, '', clock), /cancelled/);
+    assert.equal(checkIn(state, next.label, '', clock).id, next.id);
+  }
+});
 
 test('QR allocation rejects a matching visual code even when the full token differs', () => {
   const state = initialState();
@@ -32,7 +60,11 @@ test('Cairo date, operating hours and independent queue positions', () => {
   const reserveInput = { requestId: randomUUID(), day: now.day, start: '08:30', education: 'Egyptian Thanaweya Amma' };
   assert.equal(reserve(state, user, 'registrar', reserveInput, now).room, 'Room OOB');
   assert.equal(reserve(state, user, 'finance', reserveInput, now).label, 'F001');
-  assert.equal(queueStatus(state, 'finance', now.day).peopleAhead, 0);
+  // A booking that has not arrived yet is still ahead of anyone who books later; staff "waiting" counts arrivals only.
+  assert.deepEqual(['peopleAhead', 'notArrived', 'waiting'].map(field => queueStatus(state, 'finance', now.day)[field]), [1, 1, 0]);
+  // Registrar rooms run separate lines.
+  assert.equal(queueStatus(state, 'registrar', now.day, null, 'Room OOB').peopleAhead, 1);
+  assert.equal(queueStatus(state, 'registrar', now.day, null, 'Room 007').peopleAhead, 0);
 });
 
 test('tomorrow can be booked after closing and uses its own capacity and numbering', () => {
@@ -102,9 +134,6 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     assert.equal((await request('/session/logout', 'POST', null, {}, 'https://untrusted.invalid')).status, 403);
     const applicant = await login('applicant');
     const student = await login('student');
-    const usher = await login('outside');
-    const room007 = await login('inside_007');
-    const roomOob = await login('inside_oob');
     const registrarStaff = await login('registrar');
     const advisingStaff = await login('advising_staff');
     const financeStaff = await login('finance_staff');
@@ -117,14 +146,15 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
       const other = service === 'registrar' ? 'advising' : 'registrar';
       assert.equal((await request('/operations/queues/' + other + '/next', 'POST', cookie, { currentId: null })).status, 403);
     }
-    const staffEmail = { name: 'Room usher', identifier: 'usher@miuegypt.edu.eg', role: 'inside_oob' };
+    const staffEmail = { name: 'Registrar helper', identifier: 'helper@miuegypt.edu.eg', role: 'registrar' };
     assert.equal((await request('/admin/accounts', 'POST', admin, { ...staffEmail, identifier: 'usher@example.com' })).status, 400);
     const created = await request('/admin/accounts', 'POST', admin, staffEmail);
     assert.equal(created.status, 201);
     const account = await created.json();
-    assert.equal(account.role, 'inside_oob');
+    assert.equal(account.role, 'registrar');
+    assert.equal((await request('/admin/accounts', 'POST', admin, { ...staffEmail, identifier: 'old@miuegypt.edu.eg', role: 'outside' })).status, 400);
     assert.equal(Object.hasOwn(account, 'password_hash'), false);
-    assert.equal((await request('/admin/accounts/' + account.id + '/role', 'PUT', admin, { role: 'inside_007' })).status, 200);
+    assert.equal((await request('/admin/accounts/' + account.id + '/role', 'PUT', admin, { role: 'advising_staff' })).status, 200);
     const key = '/services/registrar';
     assert.equal((await request(key, 'GET', student)).status, 403);
     assert.deepEqual((await (await request('/services', 'GET', student)).json()).map(item => item.id), ['advising']);
@@ -157,7 +187,8 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     assert.equal((await (await request('/tickets', 'GET', applicant)).json())[0].status, 'booked');
     assert.equal((await request(qr, 'GET', applicant)).headers.get('content-type'), 'image/png');
     assert.equal((await request('/operations/lookup', 'POST', applicant, { code: ticket.token })).status, 403);
-    const lookupRes = await request('/operations/lookup', 'POST', usher, { code: ticket.token });
+    assert.equal((await request('/operations/lookup', 'POST', student, { code: ticket.token })).status, 403);
+    const lookupRes = await request('/operations/lookup', 'POST', admin, { code: ticket.token });
     assert.equal(lookupRes.status, 200);
     const lookedUp = await lookupRes.json();
     assert.equal(lookedUp.label, ticket.label);
@@ -167,16 +198,16 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     assert.equal((await request('/operations/lookup', 'POST', admin, { code: 'non-existent-qr' })).status, 404);
     const verify = { code: ticket.token, note: 'Test arrival' };
     assert.equal((await request('/operations/check-in', 'POST', applicant, verify)).status, 403);
-    assert.equal((await request('/operations/check-in', 'POST', usher, verify)).status, 200);
+    assert.equal((await request('/operations/check-in', 'POST', student, verify)).status, 403);
+    assert.equal((await request('/operations/check-in', 'POST', admin, verify)).status, 200);
     assert.equal((await request(qr, 'GET', applicant)).status, 409);
-    const handoffs = await (await request('/operations', 'GET', room007)).json();
+    const handoffs = await (await request('/operations', 'GET', registrarStaff)).json();
     assert.equal(handoffs.handoffs[0].handoff, 'received');
+    assert.equal(handoffs.handoffs[0].id, ticket.id);
     const handoffRoute = '/operations/handoff/' + ticket.id;
-    assert.equal((await (await request('/operations', 'GET', room007)).json()).handoffs[0].id, ticket.id);
-    assert.deepEqual((await (await request('/operations', 'GET', roomOob)).json()).handoffs, []);
-    assert.equal((await request(handoffRoute, 'POST', roomOob, { status: 'preparing' })).status, 404);
-    assert.equal((await request(handoffRoute, 'POST', room007, { status: 'preparing' })).status, 200);
-    assert.equal((await request(handoffRoute, 'POST', room007, { status: 'ready' })).status, 200);
+    assert.equal((await request(handoffRoute, 'POST', student, { status: 'preparing' })).status, 404);
+    assert.equal((await request(handoffRoute, 'POST', admin, { status: 'preparing' })).status, 200);
+    assert.equal((await request(handoffRoute, 'POST', admin, { status: 'ready' })).status, 200);
     assert.equal((await (await request('/operations', 'GET', registrarStaff)).json()).handoffs[0].handoff, 'ready');
     const next = '/operations/queues/registrar/next';
     assert.equal((await request(next, 'POST', admin, { currentId: null })).status, 403);
@@ -188,7 +219,7 @@ test('HTTP flow covers authenticated booking, QR, handoff and authorized progres
     const overview = await (await request('/admin/overview', 'GET', admin)).json();
     assert.equal(overview.days[0].completed, 1);
     assert.equal(overview.days[0].rooms.find(room => room.room === 'Room 007').completed, 1);
-    assert.equal(overview.accounts.inside_007, 2);
+    assert.equal(overview.accounts.advising_staff, 2);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
@@ -255,6 +286,16 @@ test('unique tokens, single-use check-in with timestamp, next-day rebooking and 
   // Late arrival before rebooking: requires explicit admitLate and does not interrupt currently served Bob (#2)
   const carol = { id: 'carol', role: 'applicant', display_name: 'Carol' };
   const c1 = reserve(state, carol, 'registrar', { requestId: randomUUID(), day, start: '09:00', education: 'American' }, { day, minute: 8 * 60 });
+  const staff = { id: 'registrar-staff' };
+  setStaffDuty(state, 'registrar', staff, true, Date.now(), 'Another room', day);
+  assert.throws(() => checkIn(state, c1.token, '', { day, minute: 15 * 60 + 35 }, { admitLate: true }), /No staff are on duty/);
+  setStaffDuty(state, 'registrar', staff, true, Date.now(), c1.room, day);
+  const endDuty = { day, minute: 16 * 60 };
+  setStaffDuty(state, 'registrar', staff, false, Date.now(), null, day, endDuty);
+  assert.equal(arrivalQrExpired(state, c1, { day, minute: 16 * 60 + 59 }), false);
+  assert.equal(arrivalQrExpired(state, c1, { day, minute: 17 * 60 }), true);
+  setStaffDuty(state, 'registrar', staff, true, Date.now(), c1.room, day, { day, minute: 16 * 60 + 10 });
+  assert.throws(() => checkIn(state, c1.token, '', { day, minute: 18 * 60 }, { admitLate: true }), /expired/);
   assert.throws(
     () => checkIn(state, c1.token, '', { day, minute: 15 * 60 + 35 }),
     error => error.status === 409 && error.code === 'LATE_ARRIVAL' && error.ticket?.label === c1.label,
@@ -283,7 +324,7 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
   const accounts = [
     { id: 'applicant1', username: 'applicant1', display_name: 'Applicant One', role: 'applicant', password_hash: hash },
     { id: 'applicant2', username: 'applicant2', display_name: 'Applicant Two', role: 'applicant', password_hash: hash },
-    { id: 'outside', username: 'outside', display_name: 'Outside Usher', role: 'outside', password_hash: hash },
+    { id: 'desk', username: 'desk', display_name: 'Admissions Office', role: 'admissions_office', password_hash: hash },
     { id: 'registrar', username: 'registrar', display_name: 'Registrar Staff', role: 'registrar', password_hash: hash },
   ];
   const store = { pool: null, read: async () => structuredClone(state), change: async mutate => mutate(state) };
@@ -303,7 +344,7 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
   try {
     const app1 = await login('applicant1');
     const app2 = await login('applicant2');
-    const usher = await login('outside');
+    const usher = await login('desk');
     const registrar = await login('registrar');
 
     // Both book the same visit day.
@@ -319,6 +360,11 @@ test('simultaneous rebooking and late admission are mutually exclusive over HTTP
     const code = tokenToCodeHex(t1.token);
     assert.equal(decodeMiuCircleCode(new Uint8ClampedArray(qrPng.data), qrPng.width, qrPng.height),
       code + '.' + bookingDateRingCode(code, t1.day));
+
+    currentMinute = 18 * 60;
+    assert.equal((await request('/tickets/' + t1.id + '/qr', 'GET', app1)).status, 409);
+    assert.equal((await (await request('/tickets', 'GET', app1)).json())[0].qrExpired, true);
+    assert.equal((await request('/operations/lookup', 'POST', usher, { code: t1.token })).status, 409);
 
     // Applicant 2 checks in and gets called, then time moves past closing so Applicant 1 is eligible for rebooking OR late admission
     currentMinute = 8 * 60 + 40;
@@ -366,4 +412,64 @@ test('staff working count syncs live with on-duty advisors and scales wait estim
   setStaffDuty(state, 'advising', { id: 'adv1', display_name: 'Advisor 1' }, false);
   assert.equal(queueStatus(state, 'advising', day).staffWorking, 1);
   assert.equal(queueStatus(state, 'advising', day).estimatedMinutes, 10);
+});
+
+test('after 3 PM today is removed from booking options and usher scan receives applicant details and notes', async () => {
+  const state = initialState();
+  const day = '2026-12-08';
+  const password = 'test-account-password';
+  const hash = hashPassword(password);
+  const accounts = [
+    { id: 'app', username: 'app', display_name: 'Nada Hassan', role: 'applicant', password_hash: hash },
+    { id: 'desk', username: 'desk', display_name: 'Admissions Office', role: 'admissions_office', password_hash: hash },
+  ];
+  const store = { pool: null, read: async () => structuredClone(state), change: async mutate => mutate(state) };
+  let clock = { day, minute: 15 * 60 + 10 };
+  const server = (await createApp({}, { store, accounts, clock: () => clock })).listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  const base = 'http://127.0.0.1:' + server.address().port + '/api';
+  const request = (path, method = 'GET', cookie, data) => fetch(base + path, {
+    method,
+    headers: { ...(cookie && { cookie }), ...(method !== 'GET' && { origin: 'http://localhost:5173', 'content-type': 'application/json' }) },
+    body: method !== 'GET' ? JSON.stringify(data || {}) : undefined,
+  });
+  try {
+    const login = async username => (await request('/session/password', 'POST', null, { username, password })).headers.get('set-cookie').split(';')[0];
+    const appCookie = await login('app');
+    const deskCookie = await login('desk');
+
+    const availAfterClosing = await (await request('/services/registrar', 'GET', appCookie)).json();
+    assert.equal(availAfterClosing.closedToday, true);
+    assert.deepEqual(availAfterClosing.bookingDays.map(d => d.day), ['2026-12-09', '2026-12-10']);
+
+    const booked = await request('/services/registrar/reservations', 'POST', appCookie, {
+      day: '2026-12-09',
+      education: 'British',
+      requestId: randomUUID(),
+      firstName: 'Nada',
+      secondName: 'Hassan',
+      studentId: '2023/10568',
+      faculty: 'Pharmacy',
+      purpose: 'Document review',
+      note: 'Bringing stamped transcript',
+    });
+    assert.equal(booked.status, 201);
+    const [ticket] = await (await request('/tickets', 'GET', appCookie)).json();
+    assert.equal(ticket.visit?.purpose, 'Document review');
+    assert.equal(ticket.note, 'Bringing stamped transcript');
+
+    clock = { day: '2026-12-09', minute: 9 * 60 };
+    const scanned = await (await request('/operations/lookup', 'POST', deskCookie, { code: ticket.token })).json();
+    assert.equal(scanned.visit?.studentId, '2023/10568');
+    assert.equal(scanned.visit?.faculty, 'Pharmacy (Pharm D)');
+    assert.equal(scanned.visit?.purpose, 'Document review');
+    assert.equal(scanned.note, 'Bringing stamped transcript');
+
+    // Empty usher note preserves the applicant's ticket note on check-in
+    const checked = await request('/operations/check-in', 'POST', deskCookie, { code: ticket.token, note: '' });
+    assert.equal(checked.status, 200);
+    assert.equal(state.tickets[0].note, 'Bringing stamped transcript');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 });

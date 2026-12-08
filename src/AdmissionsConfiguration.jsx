@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ErrorNote, Section, useData } from './components.jsx';
+import { FacultySelect } from './CustomerDetails.jsx';
 
 const modes = { physical: 'Physical bookings', online: 'Online instructions only', both: 'Online and physical', unavailable: 'Temporarily unavailable' };
 const staffRoles = { registrar: 'Registrar staff', finance_staff: 'Finance staff', advising_staff: 'Advising staff' };
@@ -9,7 +10,8 @@ function ServiceSettings({ serviceKey, service, save, busy }) {
   return <form className="panel stack" onSubmit={event => {
     event.preventDefault();
     const values = Object.fromEntries(new FormData(event.currentTarget));
-    save('/admissions/configuration/services/' + (serviceKey || values.id.trim()), { ...values, routing, waitForFile: values.waitForFile === 'on' });
+    const rooms = (values.rooms ?? '').split(',').map(room => room.trim()).filter(Boolean);
+    save('/admissions/configuration/services/' + (serviceKey || values.id.trim()), { ...values, rooms, routing, waitForFile: values.waitForFile === 'on' });
   }}>
     <div className="admissions-fields">
       {!serviceKey && <label>Service identifier<input name="id" pattern="[a-z][a-z0-9_-]{1,35}" required /></label>}
@@ -17,6 +19,7 @@ function ServiceSettings({ serviceKey, service, save, busy }) {
       <label>Queue prefix<input name="prefix" maxLength={8} defaultValue={service?.prefix} required /></label>
       <label>Service code<input name="code" maxLength={8} defaultValue={service?.code} /></label>
       <label>Default room<input name="location" maxLength={100} defaultValue={service?.location} required /></label>
+      <label>Also served in rooms<input name="rooms" maxLength={600} placeholder="e.g. 5066, 5067" defaultValue={(service?.rooms ?? []).join(', ')} /></label>
       <label>File requirement<input name="fileRequirement" maxLength={120} defaultValue={service?.fileRequirement} /></label>
       <label>Audience<select name="role" defaultValue={service?.role}><option value="applicant">Applicants</option><option value="student">Students</option></select></label>
       <label>Staff role<select name="staffRole" defaultValue={service?.staffRole ?? ''}>
@@ -32,12 +35,14 @@ function ServiceSettings({ serviceKey, service, save, busy }) {
     <label>Official online URL<input name="onlineUrl" type="url" maxLength={500} defaultValue={service?.onlineUrl} /></label>
     <label className="admissions-checkbox"><input name="waitForFile" type="checkbox" defaultChecked={service?.waitForFile} /> Require file ready before calling the ticket</label>
     {routing.map((rule, index) => <div className="admissions-fields" key={index}>
-      {['faculty', 'major', 'room'].map(field => <label key={field}>{field[0].toUpperCase() + field.slice(1)}
-        <input value={rule[field]} maxLength={100} required={field === 'room'} onChange={event => {
-          const value = event.target.value;
-          setRouting(items => items.map((item, cursor) => cursor === index ? { ...item, [field]: value } : item));
-        }} />
-      </label>)}
+      {['faculty', 'major', 'room'].map(field => {
+        const change = value => setRouting(items => items.map((item, cursor) => cursor === index ? { ...item, [field]: value } : item));
+        return <label key={field}>{field[0].toUpperCase() + field.slice(1)}
+          {field === 'faculty'
+            ? <FacultySelect staff name="" value={rule.faculty ?? ''} placeholder="Any faculty" onChange={change} />
+            : <input value={rule[field]} maxLength={100} required={field === 'room'} onChange={event => change(event.target.value)} />}
+        </label>;
+      })}
       <button className="button secondary" type="button" onClick={() => setRouting(items => items.filter((_, cursor) => cursor !== index))}>Remove rule</button>
     </div>)}
     <div className="admissions-actions">
@@ -77,7 +82,7 @@ export default function AdmissionsConfiguration({ seasons, submit, busy }) {
         <form className="panel admissions-card" onSubmit={event => {
           event.preventDefault();
           const values = Object.fromEntries(new FormData(event.currentTarget));
-          save('/admissions/configuration/numbering', { ...values, first: Number(values.first), last: Number(values.last) });
+          save('/admissions/configuration/numbering', { ...values, first: Number(values.first), last: Number(values.last), digits: Number(values.digits || 0) });
         }}>
           <div className="admissions-card-head">
             <h3>Room numbering</h3>
@@ -90,7 +95,8 @@ export default function AdmissionsConfiguration({ seasons, submit, busy }) {
           {room && <div className="admissions-fields" key={room + JSON.stringify(configuration)}>
             <label>First number<input name="first" type="number" min="1" max="999999" defaultValue={configuration?.first} required /></label>
             <label>Last number<input name="last" type="number" min="1" max="999999" defaultValue={configuration?.last} required /></label>
-            <label>Display prefix<input name="prefix" maxLength={12} defaultValue={configuration?.prefix} /></label>
+            <label>Display prefix<input name="prefix" maxLength={13} placeholder="e.g. 5066-" defaultValue={configuration?.prefix} /></label>
+            <label>Digits<input name="digits" type="number" min="0" max="6" placeholder="4 gives 0001" defaultValue={configuration?.digits ?? ''} /></label>
             <label>Reset<select name="reset" defaultValue={configuration?.reset ?? 'daily'}>
               <option value="daily">Daily</option><option value="yearly">Calendar year</option>
               <option value="season">Selected season</option><option value="never">Never</option>

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { Bell, Building2, ChevronDown, ChevronRight, ClipboardCheck, Headphones, LayoutGrid, ListOrdered, LogOut, MapPin, ScanLine, Ticket, UserRound, UsersRound, X } from 'lucide-react';
 import { CampusPhoto, ErrorNote, useData } from './components.jsx';
 import { roleLabels } from './role-labels.js';
+import { api } from './api.js';
+import CustomerDetailsFields from './CustomerDetails.jsx';
 
 const customerLinks = [
   { href: '/tickets', label: 'My tickets', Icon: Ticket },
@@ -10,21 +12,54 @@ const customerLinks = [
   { href: '/help', label: 'Smart Queue help', Icon: Headphones },
 ];
 
-const adminDashboards = [
-  { href: '/staff/overview', label: 'Admin Dashboard', Icon: LayoutGrid },
-  { href: '/staff/student', label: 'Student', Icon: UserRound },
-  { href: '/staff/applicant', label: 'Applicant', Icon: Ticket },
-  { href: '/admissions', label: 'Admissions Office', Icon: Building2 },
-  { href: '/admissions?view=schedule', label: 'Team Leader & Assistant · Tasks', Icon: ClipboardCheck },
-  { href: '/admissions?view=members', label: 'Usher team · Members', Icon: UsersRound },
-  { href: '/staff/arrivals', label: 'Outside Usher · Arrivals', Icon: ScanLine },
-  { href: '/staff/handoff?room=007', label: 'Room 007 Usher', Icon: Building2 },
-  { href: '/staff/handoff?room=oob', label: 'Room OOB Usher', Icon: Building2 },
-  { href: '/staff/queues?service=registrar', label: 'Registrar queue', Icon: ListOrdered },
-  { href: '/staff/queues?service=advising', label: 'Academic Advising queue', Icon: ListOrdered },
-  { href: '/staff/queues?service=finance', label: 'Tuition Payment queue', Icon: ListOrdered },
-  { href: '/staff/accounts', label: 'Accounts & roles', Icon: UserRound },
+const adminMenuGroups = [
+  {
+    id: 'admin',
+    label: 'Administration',
+    Icon: LayoutGrid,
+    items: [
+      { href: '/staff/overview', label: 'Admin Dashboard', Icon: LayoutGrid },
+      { href: '/staff/accounts', label: 'Accounts & roles', Icon: UserRound },
+    ],
+  },
+  {
+    id: 'customer',
+    label: 'Customer Views',
+    Icon: UserRound,
+    items: [
+      { href: '/staff/student', label: 'Student', Icon: UserRound },
+      { href: '/staff/applicant', label: 'Applicant', Icon: Ticket },
+    ],
+  },
+  {
+    id: 'admissions',
+    label: 'Admissions Office',
+    Icon: Building2,
+    items: [
+      { href: '/admissions', label: 'Office overview', Icon: Building2 },
+      { href: '/admissions?view=schedule', label: 'Tasks & schedule', Icon: ClipboardCheck },
+      { href: '/admissions?view=members', label: 'Usher team & members', Icon: UsersRound },
+      { href: '/admissions?view=activity', label: 'Member activity', Icon: UsersRound },
+    ],
+  },
+  {
+    id: 'operations',
+    label: 'Live Operations',
+    Icon: ListOrdered,
+    items: [
+      { href: '/staff/arrivals', label: 'Arrivals · Check-in', Icon: ScanLine },
+      { href: '/staff/handoff?room=007', label: 'Room 007 handoffs', Icon: Building2 },
+      { href: '/staff/handoff?room=oob', label: 'Room OOB handoffs', Icon: Building2 },
+      { href: '/staff/queues?service=registrar', label: 'Registrar queue', Icon: ListOrdered },
+      { href: '/staff/queues?service=advising', label: 'Academic Advising queue', Icon: ListOrdered },
+      { href: '/staff/queues?service=finance', label: 'Tuition Payment queue', Icon: ListOrdered },
+    ],
+  },
 ];
+
+function currentHref() {
+  return window.location.pathname + window.location.search;
+}
 
 function Avatar({ user }) {
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
@@ -37,6 +72,10 @@ function AccountLink({ href, label, Icon }) {
 
 export function AccountMenu({ user, logout, enablePush }) {
   const [open, setOpen] = useState(false);
+  const [openGroup, setOpenGroup] = useState(() => {
+    const here = currentHref();
+    return adminMenuGroups.find(group => group.items.some(item => item.href === here))?.id ?? 'admin';
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -78,11 +117,39 @@ export function AccountMenu({ user, logout, enablePush }) {
             </button>
           </div>
           <div className="mobile-menu-list">
-            {user.role === 'admin' ? adminDashboards.map(({ href, label, Icon }) => (
-              <a className="mobile-menu-row" href={href} key={href} onClick={() => setOpen(false)}>
-                <span className="mobile-menu-icon"><Icon size={18} aria-hidden="true" /></span><span>{label}</span>
-              </a>
-            )) : ['applicant', 'student', 'outside', 'inside_007', 'inside_oob'].includes(user.role) && <>
+            {user.role === 'admin' ? adminMenuGroups.map(({ id, label, Icon, items }) => {
+              const expanded = openGroup === id;
+              const here = currentHref();
+              return (
+                <div className={'account-menu-group' + (expanded ? ' is-open' : '')} key={id}>
+                  <button
+                    type="button"
+                    className="mobile-menu-row account-menu-group-trigger"
+                    aria-expanded={expanded}
+                    onClick={() => setOpenGroup(current => (current === id ? '' : id))}
+                  >
+                    <span className="mobile-menu-icon"><Icon size={18} aria-hidden="true" /></span>
+                    <span>{label}</span>
+                    <ChevronDown size={16} className="account-group-chevron" aria-hidden="true" />
+                  </button>
+                  {expanded && (
+                    <div className="account-menu-sub">
+                      {items.map(({ href, label: itemLabel, Icon: ItemIcon }) => (
+                        <a
+                          className={'account-menu-subrow' + (here === href ? ' is-active' : '')}
+                          href={href}
+                          key={href}
+                          onClick={() => setOpen(false)}
+                        >
+                          <ItemIcon size={15} aria-hidden="true" />
+                          <span>{itemLabel}</span>
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            }) : ['applicant', 'student'].includes(user.role) && <>
               <a className="mobile-menu-row" href="/profile" onClick={() => setOpen(false)}>
                 <span className="mobile-menu-icon"><UserRound size={18} /></span><span>My Profile</span>
               </a>
@@ -92,6 +159,7 @@ export function AccountMenu({ user, logout, enablePush }) {
                 </a>
               ))}
             </>}
+            <div className="account-menu-divider" />
             {enablePush && <button type="button" className="mobile-menu-row" onClick={() => { setOpen(false); enablePush(); }}>
               <span className="mobile-menu-icon"><Bell size={18} /></span><span>Enable queue notifications</span>
             </button>}
@@ -104,6 +172,34 @@ export function AccountMenu({ user, logout, enablePush }) {
       document.body,
     )}
   </>;
+}
+
+function MyDetails({ needsId }) {
+  const { data, error, reload } = useData('/profile/details');
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const profile = draft ?? data;
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setNotice('');
+    try {
+      const { firstName, secondName, studentId, faculty, major } = profile;
+      await api('/profile/details', 'POST', { firstName, secondName, studentId, faculty, major });
+      setDraft(null);
+      reload();
+    } catch (failure) { setNotice(failure.message); } finally { setBusy(false); }
+  }
+  return <form className="profile-details stack" onSubmit={save} aria-label="My details">
+    <div className="profile-details-head">
+      <h3>My details</h3>
+      <small className="muted">Used to fill in your bookings.</small>
+    </div>
+    <ErrorNote message={error || notice} />
+    {profile ? <CustomerDetailsFields profile={profile} needsId={needsId} onChange={setDraft} /> : !error && <p className="muted">Loading…</p>}
+    {profile && <button className="button primary" disabled={busy || !draft}>{busy ? 'Saving…' : 'Save details'}</button>}
+  </form>;
 }
 
 export function Profile({ user, campusImage }) {
@@ -123,13 +219,14 @@ export function Profile({ user, campusImage }) {
         </div>
       </div>
     </section>
-    <div className="profile-identity"><Avatar user={user} /><h2>{user.name}</h2><p>{roleLabels[user.role] || (user.role === 'student' ? 'MIU Student' : 'Accepted Applicant')}</p></div>
+    <div className="profile-identity"><Avatar user={user} /><h2>{user.name}</h2><p>{[roleLabels[user.role] || (user.role === 'student' ? 'MIU Student' : 'Accepted Applicant'), user.miuId && 'MIU ID ' + user.miuId].filter(Boolean).join(' · ')}</p></div>
     <ErrorNote message={error} />
     <dl className="profile-stats">
       <div><dt>Reservations</dt><dd>{tickets?.length ?? '—'}</dd></div>
       <div><dt>Upcoming</dt><dd>{upcoming ?? '—'}</dd></div>
       <div><dt>Completed</dt><dd>{completed ?? '—'}</dd></div>
     </dl>
+    <MyDetails needsId />
     <nav className="account-actions" aria-label="Profile shortcuts">
       {customerLinks.map(link => <AccountLink key={link.href} {...link} />)}
     </nav>

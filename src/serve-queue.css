@@ -1,0 +1,189 @@
+@layer app {
+  /* ── Staff portal: Select service ─────────────────────────────────── */
+  .serve-title { margin: 0; font-size: clamp(1.3rem, 4vw, 1.6rem); }
+  .serve-select { max-width: none; width: 100%; }
+  .serve-service-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+  .serve-service-option {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    color: var(--ink);
+    cursor: pointer;
+    border: 1.5px solid var(--line);
+  }
+  .serve-service-option.is-selected {
+    border-color: var(--accent);
+    background: var(--soft);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .serve-service-name { display: grid; gap: 2px; }
+  .serve-service-name small { color: var(--muted); }
+  .serve-service-stats {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    color: var(--muted);
+    font-size: .88rem;
+  }
+  .serve-service-stats span { display: inline-flex; align-items: center; gap: 5px; }
+  .serve-service-stats b { color: var(--ink); font-size: 1.05rem; }
+  .serve-service-check { position: absolute; top: 14px; right: 14px; color: var(--accent); }
+  .serve-start { min-height: 54px; font-size: 1.05rem; justify-content: center; }
+
+  /* ── Staff portal: Serve queue ────────────────────────────────────── */
+  .serve-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .serve-header-info, .serve-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .serve-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    font-weight: 720;
+    background: var(--card);
+  }
+  .serve-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+  }
+  .serve-summary div {
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+  }
+  .serve-summary dt { color: var(--muted); font-size: .78rem; font-weight: 700; }
+  .serve-summary dd { margin: 2px 0 0; font-size: 1.2rem; font-weight: 860; font-variant-numeric: tabular-nums; }
+
+  .serve-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .serve-current { display: grid; gap: 14px; }
+  .serve-current-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .serve-current-head h2 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 1.1rem; }
+  .serve-current-meta { display: inline-flex; gap: 8px; font-variant-numeric: tabular-nums; }
+  .serve-current-body {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 1.3fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+  .serve-ticket {
+    display: grid;
+    place-content: center;
+    gap: 4px;
+    text-align: center;
+    padding: 18px;
+    border-radius: 16px;
+    background: var(--soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+  }
+  .serve-ticket span { color: var(--muted); font-weight: 700; }
+  .serve-ticket strong {
+    font-size: clamp(2.2rem, 6vw, 3.2rem);
+    line-height: 1.05;
+    color: var(--brand);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .serve-ticket small { color: var(--muted); }
+  .serve-student-details { display: grid; gap: 0; margin: 0; }
+  .serve-student-details div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .serve-student-details div:last-child { border-bottom: 0; }
+  .serve-student-details svg { flex-shrink: 0; align-self: center; color: var(--muted); }
+  .serve-student-details dt { font-weight: 760; }
+  .serve-student-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .serve-student-details .is-name dd { font-weight: 820; font-size: 1.05rem; }
+  .serve-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 12px; color: var(--muted); text-align: center; }
+
+  .serve-controls { display: grid; gap: 10px; }
+  .serve-controls .button { width: 100%; }
+  .serve-action { justify-content: center; min-height: 48px; }
+  .serve-primary { min-height: 58px; font-size: 1.08rem; }
+  .serve-control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .serve-danger { color: var(--status-danger-text); border-color: var(--status-danger-border); }
+  .serve-danger.is-confirming { background: var(--status-danger-bg); }
+  .serve-control-links { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .serve-control-links .button, .serve-control-links .text-button { justify-content: center; display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ── Popups ───────────────────────────────────────────────────────── */
+  .serve-dialog.is-wide { width: min(900px, calc(100% - 28px)); }
+  .serve-dialog .reservation-confirm-body { display: grid; gap: 12px; }
+  .serve-dialog label { display: grid; gap: 6px; }
+  .serve-search {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--muted);
+  }
+  .serve-search input { border: 0; background: transparent; padding: 10px 0; flex: 1; min-width: 0; }
+  .serve-table-wrap { max-height: 60vh; overflow: auto; }
+  .serve-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .serve-table th {
+    position: sticky;
+    top: 0;
+    background: var(--card);
+    text-align: left;
+    padding: 8px;
+    color: var(--muted);
+    font-size: .78rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .serve-table td { padding: 9px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .serve-table tbody tr { cursor: pointer; }
+  .serve-table tbody tr:hover, .serve-table tbody tr:focus-visible { background: var(--soft); outline: none; }
+  .serve-ticket-cell { color: var(--brand); font-weight: 800; }
+
+  @media (min-width: 1200px) {
+    .serve-main {
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+      gap: 20px;
+    }
+    .serve-current-body {
+      grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+      gap: 20px;
+    }
+    .serve-select .serve-start {
+      max-width: 360px;
+    }
+  }
+  @media (max-width: 960px) {
+    .serve-main { grid-template-columns: 1fr; }
+    .serve-control-links { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .serve-current-body { grid-template-columns: 1fr; }
+    .serve-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .serve-control-links { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 580px) {
+    .serve-header-actions { width: 100%; }
+    .serve-header-actions .button { flex: 1 1 0; justify-content: center; }
+  }
+}

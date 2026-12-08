@@ -1,6 +1,6 @@
 import React, { Component, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ClipboardCheck, Download, Headphones, Home, LayoutGrid, LogOut, Moon, ScanLine, Sun, Ticket, UserRound, UsersRound } from 'lucide-react';
+import { Download, Headphones, Home, LayoutGrid, LogOut, Moon, Sun, Ticket, UserRound, UsersRound } from 'lucide-react';
 import '@fontsource-variable/inter';
 import './styles.css';
 import { api } from './api.js';
@@ -65,13 +65,7 @@ function App() {
   const workspaceQuery = workspaceRole ? new URLSearchParams(window.location.search) : null;
   const workspaceServices = workspaceQuery?.has('service') || workspaceQuery?.get('view') === 'services';
   const workspaceTickets = workspaceQuery?.get('view') === 'tickets';
-  const isUsher = ['outside', 'inside_007', 'inside_oob'].includes(user?.role);
-  const hasCustomerNav = isCustomer || isUsher;
-  const usherRoleLink = user?.role === 'outside'
-    ? { href: '/staff/arrivals', label: 'Arrivals', Icon: ScanLine }
-    : isUsher
-      ? { href: '/staff/handoff', label: 'Handoffs', Icon: ClipboardCheck }
-      : null;
+  const hasCustomerNav = isCustomer;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem('miu-theme', theme); }
@@ -125,7 +119,9 @@ function App() {
         if (active) await sdk.login(alias);
       }
     })
-      .catch(error => { if (active) setNotice(error.message); });
+      .catch(error => {
+        if (active && !/can only be used on\b/i.test(error.message)) setNotice(error.message);
+      });
     return () => { active = false; };
   }, [config?.pushAppId, isCustomer]);
 
@@ -194,18 +190,11 @@ function App() {
       {ready && hasCustomerNav && (route.area !== 'admissions' || !user.admissions) && <nav className="customer-nav" aria-label="Smart Queue">
         <a href="/home" aria-current={route.area === 'home' ? 'page' : undefined}><Home size={19} /> Home</a>
         <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> Tickets</a>
-        {user.admissions ? (
+        <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+        {user.admissions && (
           <a href="/admissions" aria-current={route.area === 'admissions' ? 'page' : undefined}><UsersRound size={19} /> Team</a>
-        ) : usherRoleLink ? (
-          <a href={usherRoleLink.href} aria-current={route.area === 'staff' ? 'page' : undefined}><usherRoleLink.Icon size={19} /> {usherRoleLink.label}</a>
-        ) : (
-          <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
-        )}
-        {(user.admissions || usherRoleLink) && (
-          <a href="/services" className="nav-mobile-overflow" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
         )}
         <MobileOverflowMenu items={[
-          ...((user.admissions || usherRoleLink) ? [{ id: 'services', icon: LayoutGrid, label: 'Services', href: '/services', active: route.area === 'services' }] : []),
           { id: 'profile', icon: UserRound, label: 'My Profile', href: '/profile', active: route.area === 'profile' },
           { id: 'help', icon: Headphones, label: 'Smart Queue Help', href: '/help', active: route.area === 'help' },
         ]} />

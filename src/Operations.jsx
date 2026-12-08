@@ -5,6 +5,7 @@ import { DashboardHeading, ErrorNote, LoadingScreen, ReportExport, useData } fro
 import { Arrival } from './Ushers.jsx';
 import Registrar from './Registrar.jsx';
 import Queues, { waitingCount } from './Queues.jsx';
+import ServeQueue from './ServeQueue.jsx';
 import FileRequests from './AdmissionsFileRequests.jsx';
 import { WalkIn } from './AdmissionsVisits.jsx';
 import RescheduleReservation from './RescheduleReservation.jsx';
@@ -27,7 +28,7 @@ const exportScopeNames = {
 };
 
 export default function Operations({ user, view, embedded = false, initialTool = null }) {
-  const { data, error, reload } = useData('/operations', 10000);
+  const { data, error, reload } = useData('/operations', view === 'queues' && user.role !== 'admin' ? 4000 : 10000);
   const [notice, setNotice] = useState('');
   const [selectedTool, setSelectedTool] = useState(initialTool);
   const canConfigure = ['admin', 'admissions_office'].includes(user.role);
@@ -94,7 +95,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
     )}
     <ErrorNote message={notice || error} />
     {!data && !error && <LoadingScreen compact label="Loading operations…" />}
-    {data && (
+    {data && !(view === 'queues' && user.role !== 'admin') && (
       <dl className="leader-kpi-grid" aria-label="Live operations summary">
         {kpis.map(({ label, value, Icon: KpiIcon, tone }) => (
           <div className={`panel leader-kpi-card ${tone}`} key={label}>
@@ -116,7 +117,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
       </nav>
       {tool === 'check-in' && <Arrival submit={submit} services={data.services} />}
       {tool === 'walk-in' && <WalkIn services={data.services} submit={submit} />}
-      {tool === 'handoffs' && <Registrar handoffs={data.handoffs} services={data.services} canEdit={data.canCheckIn} submit={submit} />}
+      {tool === 'handoffs' && <Registrar handoffs={data.handoffs} fileRequests={data.fileRequests} services={data.services} canEdit={data.canEditVisits} submit={submit} />}
       {tool === 'files' && (data.fileRequests?.length
         ? <FileRequests requests={data.fileRequests} submit={submit} />
         : <p className="panel muted">No file requests.</p>)}
@@ -125,11 +126,12 @@ export default function Operations({ user, view, embedded = false, initialTool =
     {view === 'handoff' && data && <>
       {data.canWalkIn && <details className="panel stack"><summary>Register walk-in</summary><WalkIn services={data.services} submit={submit} /></details>}
       <Registrar handoffs={room ? data.handoffs.filter(item => item.room === room) : data.handoffs}
-        services={data.services} canEdit={data.canCheckIn} submit={submit} />
+        fileRequests={data.fileRequests} services={data.services} canEdit={data.canEditVisits} submit={submit} />
       <FileRequests requests={(data.fileRequests ?? []).filter(item => !room || item.room === room)} submit={submit} />
     </>}
-    {view === 'queues' && data && <Queues queues={service ? data.queues.filter(item => item.key === service) : data.queues}
-      canConfigure={user.role === 'admin'} canCall={user.role !== 'admin'} submit={submit} />}
+    {view === 'queues' && data && (user.role === 'admin'
+      ? <Queues queues={service ? data.queues.filter(item => item.key === service) : data.queues} canConfigure canCall={false} submit={submit} />
+      : <ServeQueue queues={data.queues} services={data.services} submit={submit} live={!error} />)}
     {!embedded && exportScopeNames[user.role] && (
       <details className="panel stack">
         <summary>Excel report</summary>

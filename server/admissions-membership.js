@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { requireCondition } from './queue.js';
+import { facultyName, isMiuId, normalizeMiuId, sameMiuId } from '../src/miu-id.js';
 
 const ordinaryRoles = ['junior', 'senior', 'senior_star'];
 const managementRoles = ['leader', 'assistant'];
@@ -10,6 +11,12 @@ export const admissionsData = state => state.admissions ?? { teams: [], seasons:
 function label(value, max = 120) {
   requireCondition(typeof value === 'string' && value.trim() && value.trim().length <= max, 'Enter a valid name.');
   return value.trim();
+}
+
+// Work before the Office's configured day start still belongs to the previous operational day.
+export function operationalDay(state, { day, minute = 24 * 60 }) {
+  const start = admissionsData(state).operationalDayStart ?? 0;
+  return minute < start ? new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10) : day;
 }
 
 export function validDay(day) {
@@ -50,6 +57,23 @@ export function canManageTeam(state, user, teamId, seasonId, day) {
     member.teamId === teamId && member.seasonId === seasonId && managementRoles.includes(member.role));
 }
 
+// A backup is an ordinary member a leader or assistant named to run the day (tasks, cover, attendance, files)
+// for a date range. It never grants roster, import or appointment rights.
+export function activeBackups(state, teamId, seasonId, day) {
+  const data = admissionsData(state);
+  return (data.backups ?? []).filter(backup => backup.active && backup.teamId === teamId && backup.seasonId === seasonId &&
+    backup.start <= day && day <= backup.end && data.memberships.some(member => member.id === backup.memberId && member.active));
+}
+
+export function isBackup(state, user, teamId, seasonId, day) {
+  const own = new Set(currentMemberships(state, user, day).map(member => member.id));
+  return own.size > 0 && activeBackups(state, teamId, seasonId, day).some(backup => own.has(backup.memberId));
+}
+
+export function canRunDay(state, user, teamId, seasonId, day) {
+  return canManageTeam(state, user, teamId, seasonId, day) || isBackup(state, user, teamId, seasonId, day);
+}
+
 export function canReadTeamReports(state, user, teamId, day) {
   return canOverseeAdmissions(user) || currentMemberships(state, user, day).some(member =>
     member.teamId === teamId && managementRoles.includes(member.role));
@@ -87,8 +111,7 @@ export function changeMembership(state, user, input, clock, accounts = [], renew
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
   requireCondition(email.length <= 190 && /^[^@\s]+@miuegypt\.edu\.eg$/.test(email), 'Enter a university email address.');
   const account = accounts.find(account => account.email?.toLowerCase() === email);
-  const legacyUsher = ['outside', 'inside_007', 'inside_oob'].includes(account?.role);
-  requireCondition(!account || account.role === 'student' || active === false || (legacyUsher && canOverseeAdmissions(user)),
+  requireCondition(!account || account.role === 'student' || active === false,
     'The email belongs to a non-student account.', 409);
   const previous = data.memberships.find(member => member.seasonId === seasonId && member.email === email);
   requireCondition(!previous || previous.teamId === teamId, 'This student already has a membership in another team for this season.', 409);
@@ -98,9 +121,9 @@ export function changeMembership(state, user, input, clock, accounts = [], renew
   }
   requireCondition([...ordinaryRoles, ...managementRoles].includes(role) && typeof active === 'boolean', 'Choose a valid membership role and status.');
   const name = label(input.name);
-  const studentId = typeof input.studentId === 'string' ? input.studentId.trim() : '';
-  requireCondition(/^[0-9]{1,30}$/.test(studentId), 'Enter a valid student ID as text.');
-  requireCondition(!data.memberships.some(member => member.studentId === studentId && member.email !== email),
+  const studentId = typeof input.studentId === 'string' ? normalizeMiuId(input.studentId) : '';
+  requireCondition(isMiuId(studentId) || /^[0-9]{1,30}$/.test(studentId), 'Enter the student ID as year/ID, for example 2024/06700.');
+  requireCondition(!data.memberships.some(member => sameMiuId(member.studentId, studentId) && member.email !== email),
     'This student ID is already associated with another email.', 409);
   requireCondition(active || previous, 'Membership not found.', 404);
   requireCondition((previous?.revision ?? 0) === revision, 'Membership changed. Reload and try again.', 409);
@@ -109,6 +132,7 @@ export function changeMembership(state, user, input, clock, accounts = [], renew
     requireCondition(typeof value === 'string' && value.trim().length <= max, 'Enter valid membership profile information.');
     return [field, value.trim()];
   }));
+  profile.faculty = facultyName(profile.faculty);
   requireCondition(!profile.phone || /^\+?[0-9 ()-]+$/.test(profile.phone), 'Enter a valid phone number.');
   const studyYear = input.studyYear ?? previous?.studyYear ?? '';
   requireCondition(typeof studyYear === 'string' && /^(?:[1-7])?$/.test(studyYear), 'Enter a study year from 1 to 7.');
@@ -140,19 +164,22 @@ export function admissionsOverview(state, user, clock) {
   const managed = current.filter(member => managementRoles.includes(member.role));
   const managedTeams = new Set(managed.map(member => member.teamId));
   const managedSeasons = new Set(managed.map(member => member.teamId + ':' + member.seasonId));
+  const backupScopes = current.filter(member => !managementRoles.includes(member.role) &&
+    isBackup(state, user, member.teamId, member.seasonId, clock.day)).map(({ teamId, seasonId }) => ({ teamId, seasonId }));
   const reportScopes = [...new Map(data.memberships.filter(member => managedTeams.has(member.teamId))
     .map(({ teamId, seasonId }) => [teamId + ':' + seasonId, { teamId, seasonId }])).values()];
   return {
     teams: data.teams.filter(team => teamIds.has(team.id)),
     seasons: data.seasons.filter(season => current.some(member => member.seasonId === season.id) || reportScopes.some(scope => scope.seasonId === season.id)),
     managedScopes: managed.map(({ teamId, seasonId }) => ({ teamId, seasonId })),
+    backupScopes,
     reportScopes,
     directory: data.memberships.filter(member => member.active && current.some(own =>
       own.teamId === member.teamId && own.seasonId === member.seasonId)).map(member => ({
       id: member.id, name: member.name, email: member.email, role: member.role, starCount: member.starCount,
       ...(managedSeasons.has(member.teamId + ':' + member.seasonId) && { phone: member.phone }),
     })),
-    memberships: data.memberships.filter(member =>
-      current.some(own => own.id === member.id) || managedTeams.has(member.teamId)),
+    memberships: data.memberships.filter(member => current.some(own => own.id === member.id) || managedTeams.has(member.teamId) ||
+      backupScopes.some(scope => scope.teamId === member.teamId && scope.seasonId === member.seasonId)),
   };
 }

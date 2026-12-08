@@ -2,6 +2,8 @@ import { addReportSheet, createReportWorkbook, excelDate } from './excel-templat
 import { admissionsData, canReadTeamReports, validDay } from './admissions-membership.js';
 import { attendanceSources } from './admissions-scheduling.js';
 import { requireCondition } from './queue.js';
+import { formatMiuId } from '../src/miu-id.js';
+import { membershipRoleLabels } from '../src/role-labels.js';
 
 export async function attendanceWorkbook(state, user, query, clock) {
   const { teamId, seasonId, from, to, batch, member, role, task, event } = query;
@@ -29,14 +31,14 @@ export async function attendanceWorkbook(state, user, query, clock) {
             batchRecord.members.includes(source.memberId))))));
     if (!sources.length) continue;
     const entry = members.get(sources[0].memberId);
-    detail.push([entry.name, entry.email, entry.studentId, entry.role, excelDate(row.day),
+    detail.push([entry.name, entry.email, formatMiuId(entry.studentId), membershipRoleLabels[entry.role] ?? entry.role, excelDate(row.day),
       [...new Set(sources.map(source => source.eventTask || tasks.get(source.taskId)).filter(Boolean))].join(', '),
       [...new Set(sources.map(source => events.get(source.eventId)).filter(Boolean))].join(', ')]);
     totals.set(entry.id, (totals.get(entry.id) ?? 0) + 1);
   }
   const summary = [...totals].map(([id, total]) => {
     const entry = members.get(id);
-    return [entry.name, entry.email, entry.studentId, entry.role, total];
+    return [entry.name, entry.email, formatMiuId(entry.studentId), membershipRoleLabels[entry.role] ?? entry.role, total];
   });
   const workbook = await createReportWorkbook('MIU Admissions — Attendance');
   addReportSheet(workbook, 'Summary', [...identity, { label: 'Total days', align: 'center' }], summary);

@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { requireCondition } from './queue.js';
+import { miuIdFromLogin } from '../src/miu-id.js';
 
 const google = new OAuth2Client();
 const domain = 'miuegypt.edu.eg';
-export const roles = ['applicant', 'student', 'outside', 'inside_007', 'inside_oob', 'registrar', 'advising_staff', 'finance_staff', 'admissions_office', 'admin'];
+export const roles = ['applicant', 'student', 'registrar', 'advising_staff', 'finance_staff', 'admissions_office', 'admin'];
 const universityRoles = roles.filter(role => role !== 'applicant');
 const miuEmail = /^[^@\s]+@miuegypt\.edu\.eg$/i;
 const placeholder = '00'.repeat(16) + ':' + '00'.repeat(64);
@@ -41,6 +42,17 @@ export function createAuth({ pool, googleClientId: rawClientId, secure, accounts
   }
 
   return {
+    // Ushers are ordinary students whose tools come from daily tasks. Old permanent usher accounts become
+    // students (MIU email) or are disabled (no email). Their old sessions stop matching and end.
+    async retireLegacyUshers() {
+      const legacy = ['outside', 'inside_007', 'inside_oob'];
+      if (pool) {
+        await pool.execute("UPDATE queue_accounts SET role = 'student' WHERE role IN ('outside', 'inside_007', 'inside_oob') AND email IS NOT NULL");
+        await pool.execute("UPDATE queue_accounts SET role = 'disabled' WHERE role IN ('outside', 'inside_007', 'inside_oob')");
+        return;
+      }
+      for (const account of fixtureAccounts) if (legacy.includes(account.role)) account.role = account.email ? 'student' : 'disabled';
+    },
     async accounts() {
       const rows = pool ? (await pool.query('SELECT * FROM queue_accounts ORDER BY display_name'))[0] : fixtureAccounts;
       return rows.map(accountDetails);
@@ -53,6 +65,8 @@ export function createAuth({ pool, googleClientId: rawClientId, secure, accounts
       const applicant = role === 'applicant';
       requireCondition(applicant ? /^[A-Za-z0-9._-]+$/.test(identifier) && typeof password === 'string' && password.length >= 12 && password.length <= 200
         : miuEmail.test(identifier), applicant ? 'Provide a username and a 12–200 character password.' : 'Provide an @miuegypt.edu.eg email address.');
+      requireCondition(!applicant || miuIdFromLogin({ username: identifier }),
+        'Use first name + year + ID as the username, for example mahmoud2406700.');
       const user = { id: randomUUID(), username: applicant ? identifier : null, email: applicant ? null : identifier.toLowerCase(),
         display_name: name, role, password_hash: applicant ? hashPassword(password) : null };
       try {
@@ -168,7 +182,7 @@ export function createAuth({ pool, googleClientId: rawClientId, secure, accounts
       const key = sessionKey(req);
       if (!key) return null;
       if (pool) {
-        const [rows] = await pool.execute(`SELECT a.id, a.display_name, a.role, a.email, a.google_subject FROM queue_sessions s
+        const [rows] = await pool.execute(`SELECT a.id, a.username, a.display_name, a.role, a.email, a.google_subject FROM queue_sessions s
           JOIN queue_accounts a ON a.id = s.account_id AND a.role = s.role
           WHERE s.token_hash = ? AND s.expires_at > ?`, [tokenHash(key), Date.now()]);
         return rows[0] || null;

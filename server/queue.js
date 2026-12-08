@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { tokenToCodeHex } from './qr.js';
 import { bookingDateRingCode, scheduleRingCode } from '../src/circle-schedule.js';
-import { canBookPhysical, defaultSettings, getService, rooms, services, serviceRoom } from './service-catalog.js';
+import { canBookPhysical, defaultSettings, getService, rooms, services, serviceRoom, serviceRooms } from './service-catalog.js';
 import { allocateQueueNumber } from './queue-numbering.js';
 import { requireCondition } from './validation.js';
+import { profileDetails, saveCustomerProfile } from './customer-profile.js';
+import { sameMiuId } from '../src/miu-id.js';
 
 export { requireCondition, rooms, services };
 const clock = new Intl.DateTimeFormat('en-GB', {
@@ -97,6 +99,24 @@ export function bookingDays(clock) {
 }
 
 export const arrivalHours = { start: '08:30', end: '15:00' };
+const qrClosingMinute = 18 * 60;
+
+export function arrivalQrExpired(state, ticket, clock) {
+  if (ticket.day !== clock.day) return ticket.day < clock.day;
+  const closed = state.arrivalRoomClosures?.[ticket.service]?.[ticket.room];
+  return clock.minute >= qrClosingMinute ||
+    (closed?.day === clock.day && clock.minute >= closed.minute + 60);
+}
+
+export function arrivalRoomClosed(state, ticket, clock) {
+  return ticket.day === clock.day && clock.minute >= minutes(arrivalHours.end) &&
+    activeStaffList(state, ticket.service, ticket.room, clock.day).length === 0;
+}
+
+function requireArrivalRoomOpen(state, ticket, clock) {
+  requireCondition(!arrivalRoomClosed(state, ticket, clock),
+    'Check-in is closed. No staff are on duty for this room.', 409);
+}
 
 export function dailyCapacity(state, key) {
   const settings = state.settings[key] ?? defaultSettings;
@@ -123,8 +143,12 @@ export function activeStaffList(state, key, room = null, day) {
   return Object.values(map).filter(member => (!day || !member.day || member.day === day) && (!room || !member.room || member.room === room));
 }
 
-export function setStaffDuty(state, key, user, active, timestamp = Date.now(), room = null, day) {
-  requireCondition(getService(state, key), 'Unknown service.', 404);
+export function setStaffDuty(state, key, user, active, timestamp = Date.now(), room = null, day, dutyClock = cairoNow(new Date(timestamp))) {
+  const service = getService(state, key);
+  requireCondition(service, 'Unknown service.', 404);
+  const trackClosure = day === dutyClock.day && dutyClock.minute >= minutes(arrivalHours.end);
+  const staffedRooms = trackClosure ? serviceRooms(key, service)
+    .filter(name => activeStaffList(state, key, name, day).length) : [];
   if (!state.activeStaff || typeof state.activeStaff !== 'object') state.activeStaff = {};
   if (!state.activeStaff[key] || typeof state.activeStaff[key] !== 'object') state.activeStaff[key] = {};
   if (active) {
@@ -132,7 +156,28 @@ export function setStaffDuty(state, key, user, active, timestamp = Date.now(), r
   } else {
     delete state.activeStaff[key][user.id];
   }
+  if (trackClosure) {
+    state.arrivalRoomClosures ??= {};
+    const closures = state.arrivalRoomClosures[key] ??= {};
+    for (const name of serviceRooms(key, service)) {
+      const closed = closures[name];
+      if (closed?.day === day && dutyClock.minute >= closed.minute + 60) continue;
+      if (activeStaffList(state, key, name, day).length) delete closures[name];
+      else if (staffedRooms.includes(name)) closures[name] = dutyClock;
+    }
+  }
   return activeStaffList(state, key, null, day);
+}
+
+// Take a break / resume: the session stays, but a paused staff member receives no tickets and is not counted as working.
+export function setStaffPause(state, key, user, paused, day) {
+  const member = state.activeStaff?.[key]?.[user.id];
+  requireCondition(member && (!member.day || member.day === day), 'Start serving before taking a break.', 409);
+  requireCondition(!paused || !queueItems(state, key, day).some(ticket => ticket.status === 'called' && ticket.staffId === user.id),
+    'Finish, hold or transfer the current student before taking a break.', 409);
+  member.paused = paused;
+  member.pausedAt = paused ? Date.now() : null;
+  return member;
 }
 
 export function queueItems(state, key, day, room = null) {
@@ -143,19 +188,24 @@ function comparePriority(a, b) {
   return (a.priorityOrder ?? a.number) - (b.priorityOrder ?? b.number);
 }
 
-export function queueStatus(state, key, day, ticket, room = ticket?.numberScope ? ticket.room : null) {
+// Staff in a room call only that room's tickets, so a ticket waits in its own room's queue.
+export function queueStatus(state, key, day, ticket, room = ticket?.room ?? null) {
   const tickets = queueItems(state, key, day, room);
   const current = tickets.filter(item => item.status === 'called');
-  const waiting = tickets.filter(item => item.status === 'checked_in');
-  const completed = tickets.filter(item => item.finishedAt && item.calledAt);
+  // Booked students count too: they are called by booking order, so an earlier booking that arrives later still goes first.
+  const waiting = tickets.filter(item => ['booked', 'checked_in'].includes(item.status));
+  const completed = tickets.filter(item => item.finishedAt && item.calledAt).sort((a, b) => a.finishedAt - b.finishedAt);
   const sample = completed.slice(-20);
   const average = sample.length ? sample.reduce((sum, item) => sum + (item.finishedAt - item.calledAt), 0) / sample.length / 60_000 : 5;
-  const staffWorking = activeStaffList(state, key, room, day).length;
+  const staffWorking = activeStaffList(state, key, room, day).filter(member => !member.paused).length;
   const active = !ticket || ['booked', 'checked_in'].includes(ticket.status);
   const ahead = active ? waiting.filter(item => !ticket || comparePriority(item, ticket) < 0).length + current.length : 0;
   return {
     peopleAhead: ahead,
+    notArrived: active ? waiting.filter(item => item.status === 'booked' && (!ticket || comparePriority(item, ticket) < 0)).length : 0,
+    waiting: waiting.filter(item => item.status === 'checked_in').length,
     estimatedMinutes: Math.ceil((ahead * average) / Math.max(1, staffWorking)),
+    averageMinutes: Math.round(average * 10) / 10,
     nowServing: current.map(item => item.label).join(', ') || null,
     staffWorking,
   };
@@ -163,8 +213,7 @@ export function queueStatus(state, key, day, ticket, room = ticket?.numberScope 
 
 export function reserve(state, user, key, input, clock = cairoNow(), timestamp = Date.now()) {
   const service = getService(state, key);
-  const effectiveRole = ['outside', 'inside_007', 'inside_oob'].includes(user.role) ? 'student' : user.role;
-  requireCondition(service?.role === effectiveRole, 'Service unavailable for this account.', 403);
+  requireCondition(service?.role === user.role, 'Service unavailable for this account.', 403);
   requireCondition(typeof input.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(input.requestId), 'Invalid reservation request.');
   const booked = dayTickets(state, key, input.day);
   const existing = state.tickets.find(ticket => ticket.accountId === user.id && ticket.day === input.day &&
@@ -189,19 +238,27 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
       replaced.every(ticket => input.replaceIds.includes(ticket.id)), 'Your previous reservation changed. Review your tickets and try again.', 409);
   }
 
-  const room = serviceRoom({ ...service, educationRouting: key === 'registrar' }, input);
-  const firstNames = user.display_name?.trim().split(/\s+/) ?? [];
+  const details = profileDetails(state, user, input);
+  requireCondition(input.purpose === undefined || typeof input.purpose === 'string' && input.purpose.trim().length <= 160,
+    'Enter a shorter visit purpose.');
+  requireCondition(input.note === undefined || typeof input.note === 'string' && input.note.trim().length <= 300,
+    'Enter a shorter note.');
+  const purpose = input.purpose?.trim();
+  const note = input.note?.trim();
+  const room = serviceRoom({ ...service, educationRouting: key === 'registrar' }, { ...input, faculty: details.faculty, major: details.major });
   const visit = {
-    firstName: firstNames[0] ?? '', secondName: firstNames[1] ?? '',
-    ...(typeof input.faculty === 'string' && { faculty: input.faculty.trim().slice(0, 100) }),
-    ...(typeof input.major === 'string' && { major: input.major.trim().slice(0, 100) }),
+    firstName: details.firstName, secondName: details.secondName,
+    ...(details.studentId && { studentId: details.studentId }),
+    ...(details.faculty && { faculty: details.faculty }),
+    ...(details.major && { major: details.major }),
+    ...(purpose && { purpose }),
   };
   const ticket = {
     id: randomUUID(), token: uniqueToken(state), requestId: input.requestId, accountId: user.id,
     createdAt: timestamp,
-    name: user.display_name, service: key, ...allocateQueueNumber(state, key, service, room, bookingDay.day),
+    name: [details.firstName, details.secondName].filter(Boolean).join(' ') || user.display_name, service: key, ...allocateQueueNumber(state, key, service, room, bookingDay.day),
     day: bookingDay.day, ...arrivalHours,
-    room, serviceCode: service.code, fileRequirement: service.fileRequirement, visit, priorityOrder: state.tickets.length + 1,
+    room, serviceCode: service.code, fileRequirement: service.fileRequirement, visit, ...(note && { note }), priorityOrder: state.tickets.length + 1,
     education: key === 'registrar' ? input.education : null, status: 'booked', handoff: null,
   };
   for (const old of replaced) {
@@ -211,6 +268,7 @@ export function reserve(state, user, key, input, clock = cairoNow(), timestamp =
   }
   if (replaced.length) ticket.replaces = replaced[0].id;
   state.tickets.push(ticket);
+  saveCustomerProfile(state, user, details);
   return ticket;
 }
 
@@ -260,11 +318,15 @@ export function rescheduleReservation(state, ticket, input, now) {
   return ticket;
 }
 
-export function lookupTicket(state, token, clock = cairoNow(), accounts = []) {
+export function lookupTicket(state, token, clock = cairoNow(), accounts = [], { arrival = false } = {}) {
   const ticket = findTicketByCode(state, token, clock.day) || findTicketByCode(state, token);
   requireCondition(ticket, 'No MIU Smart Queue booking matched this QR code.', 404);
   const account = accounts.find(item => item.id === ticket.accountId);
   const isToday = ticket.day === clock.day;
+  if (arrival) {
+    requireCondition(!arrivalQrExpired(state, ticket, clock), 'This arrival QR pass has expired.', 409);
+    if (isToday && ticket.status === 'booked') requireArrivalRoomOpen(state, ticket, clock);
+  }
   const isLate = isToday && clock.minute >= minutes(arrivalHours.end);
   return {
     id: ticket.id,
@@ -280,6 +342,7 @@ export function lookupTicket(state, token, clock = cairoNow(), accounts = []) {
     room: ticket.room,
     education: ticket.education,
     visit: ticket.visit ?? null,
+    note: ticket.note || null,
     fileRequirement: ticket.fileRequirement ?? null,
     status: ticket.status,
     isToday,
@@ -296,6 +359,8 @@ export function checkIn(state, token, note, clock = cairoNow(), { admitLate = fa
   requireCondition(ticket.status !== 'replaced', 'This ticket was replaced by a newer reservation and cannot be used for check-in.', 409);
   requireCondition(ticket.status !== 'cancelled', 'This reservation was cancelled and cannot be used for check-in.', 409);
   requireCondition(ticket.status === 'booked', 'This ticket has already been checked in.', 409);
+  requireCondition(!arrivalQrExpired(state, ticket, clock), 'This arrival QR pass has expired.', 409);
+  requireArrivalRoomOpen(state, ticket, clock);
   const isLate = clock.minute >= minutes(arrivalHours.end);
   if (isLate && !admitLate) {
     throw Object.assign(
@@ -309,7 +374,7 @@ export function checkIn(state, token, note, clock = cairoNow(), { admitLate = fa
   }
   ticket.status = 'checked_in';
   ticket.checkedInAt = timestamp;
-  ticket.note = note;
+  if (note || !ticket.note) ticket.note = note;
   if (isLate) ticket.admittedLate = true;
   ticket.handoff = 'received';
   return ticket;
@@ -333,23 +398,70 @@ export function callNext(state, key, expectedId, clock = cairoNow(), timestamp =
   return next || null;
 }
 
-export function changeQueuePosition(state, key, id, action, staffId, clock, room) {
-  const ticket = queueItems(state, key, clock.day, room).find(item => item.id === id);
+const actionAliases = { hold: 'skip', resume: 'return' };
+
+// Staff actions on one queue entry. Every change is checked against the ticket's current state, so a repeated
+// or late request (double click, two staff) fails instead of repeating the change.
+export function changeQueuePosition(state, key, id, rawAction, staffId, clock, room) {
+  const action = actionAliases[rawAction] ?? rawAction;
+  const tickets = queueItems(state, key, clock.day, room);
+  const ticket = tickets.find(item => item.id === id);
   requireCondition(ticket, 'Queue entry unavailable.', 404);
   const ownCall = ticket.status === 'called' && (!ticket.staffId || ticket.staffId === staffId);
+  const now = Date.now();
+  if (action === 'start' || action === 'recall') {
+    requireCondition(ownCall && (action === 'recall' || !ticket.startedAt), 'This student is not waiting to start with you.', 409);
+    if (action === 'start') ticket.startedAt = now;
+    else Object.assign(ticket, { recalledAt: now, callNoticeId: randomUUID() });
+    return ticket;
+  }
+  if (action === 'call') {
+    requireCondition(!currentStaffTicket(tickets, staffId), 'Complete or hold your current student first.', 409);
+    const gate = getService(state, key)?.waitForFile;
+    requireCondition(['checked_in', 'skipped'].includes(ticket.status) && (!gate || !ticket.fileRequirement || ticket.handoff === 'ready'),
+      'This student cannot be called now.', 409);
+  }
   const target = action === 'skip' && (ticket.status === 'checked_in' || ownCall) ? 'skipped' :
     action === 'return' && ticket.status === 'skipped' ? 'checked_in' :
-      action === 'complete' && ownCall ? 'completed' : null;
+      action === 'complete' && ownCall ? 'completed' :
+        action === 'noshow' && ownCall ? 'no_show' :
+          action === 'call' ? 'called' : null;
   requireCondition(target, 'This queue entry changed or is assigned to another staff member.', 409);
-  const previous = { status: ticket.status, staffId: ticket.staffId, at: Date.now() };
+  const previous = { status: ticket.status, staffId: ticket.staffId, at: now, action };
   (ticket.queueHistory ??= []).push(previous);
   ticket.status = target;
-  if (target === 'completed') ticket.finishedAt = previous.at;
+  if (target === 'called') Object.assign(ticket, { calledAt: now, staffId, callNoticeId: randomUUID() });
+  else if (target === 'completed') ticket.finishedAt = now;
+  // Not finishedAt: wait estimates and service averages read finishedAt as a served student.
+  else if (target === 'no_show') ticket.noShowAt = now;
   else {
     delete ticket.staffId;
     delete ticket.calledAt;
+    delete ticket.startedAt;
   }
   return ticket;
+}
+
+// The serving staff member sends their current student to another service or room. The student keeps their
+// place by check-in time; a different room gives a new number for that room.
+export function transferCurrent(state, key, id, staffId, input, clock, room) {
+  const ticket = queueItems(state, key, clock.day, room).find(item => item.id === id);
+  requireCondition(ticket && ticket.status === 'called' && (!ticket.staffId || ticket.staffId === staffId),
+    'Only your current student can be transferred.', 409);
+  const previous = { status: ticket.status, staffId: ticket.staffId, at: Date.now(), action: 'transfer' };
+  const { calledAt, startedAt } = ticket;
+  Object.assign(ticket, { status: 'checked_in' });
+  delete ticket.staffId;
+  delete ticket.calledAt;
+  delete ticket.startedAt;
+  try {
+    const moved = transferQueueEntry(state, id, input, clock, staffId);
+    (moved.queueHistory ??= []).push(previous);
+    return moved;
+  } catch (error) {
+    Object.assign(ticket, { status: previous.status, staffId: previous.staffId, calledAt, ...(startedAt && { startedAt }) });
+    throw error;
+  }
 }
 
 export function walkIn(state, actor, key, input, clock, accountId = null) {
@@ -364,7 +476,7 @@ export function walkIn(state, actor, key, input, clock, accountId = null) {
   const education = input.education || null;
   requireCondition(key !== 'registrar' || Object.hasOwn(rooms, education), 'Select your educational system.');
   requireCondition(!state.tickets.some(ticket => ticket.day === clock.day && ticket.service === key &&
-    (accountId && ticket.accountId === accountId || studentId && ticket.visit?.studentId === studentId) &&
+    (accountId && ticket.accountId === accountId || studentId && sameMiuId(ticket.visit?.studentId, studentId)) &&
     ['booked', 'checked_in', 'called', 'skipped'].includes(ticket.status)), 'An active booking already exists for this visitor and service.', 409);
   const room = serviceRoom({ ...service, educationRouting: key === 'registrar' }, { ...input.visit, education });
   const start = timeLabel(clock.minute);
@@ -391,7 +503,7 @@ export function transferQueueEntry(state, id, input, clock, actorId) {
     serviceKey === 'registrar' && Object.values(rooms).includes(room)), 'Choose a room served by the selected service.');
   requireCondition(!state.tickets.some(other => other !== ticket && other.day === clock.day && other.service === serviceKey &&
     ['booked', 'checked_in', 'called', 'skipped'].includes(other.status) &&
-    (ticket.accountId && ticket.accountId === other.accountId || ticket.visit?.studentId && ticket.visit.studentId === other.visit?.studentId)),
+    (ticket.accountId && ticket.accountId === other.accountId || sameMiuId(ticket.visit?.studentId, other.visit?.studentId))),
   'The visitor already has an active entry for the destination service.', 409);
   if (ticket.room === room && ticket.service === serviceKey) return ticket;
   const priorityOrder = ticket.priorityOrder ?? state.tickets.indexOf(ticket) + 1;

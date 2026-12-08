@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { addReportSheet, createReportWorkbook } from './excel-template.js';
 import { admissionsData, canManageTeam, canOverseeAdmissions, changeMembership, recordAdmissionsChange } from './admissions-membership.js';
 import { requireCondition } from './queue.js';
+import { membershipRoleFromText, membershipRoleLabels } from '../src/role-labels.js';
 
 export const membershipColumns = ['Full name', 'MIU email', 'Student ID', 'Faculty', 'Major', 'Phone', 'Role', 'Team', 'Season', 'Status'];
 const rosterColumns = [...membershipColumns, 'Study year', 'Senior stars'];
@@ -21,7 +22,7 @@ export async function membershipTemplate(state, user, query, clock) {
     requireCondition(team && season, 'Select an existing roster.', 404);
     for (const member of data.memberships.filter(item => item.active && item.teamId === team.id && item.seasonId === season.id)) {
       rows.push([member.name, member.email, member.studentId, member.faculty ?? '', member.major ?? '', member.phone ?? '',
-        member.role, team.name, season.name, 'Active', member.studyYear ?? '', member.starCount ?? Number(member.role === 'senior_star')]);
+        membershipRoleLabels[member.role] ?? member.role, team.name, season.name, 'Active', member.studyYear ?? '', member.starCount ?? Number(member.role === 'senior_star')]);
     }
   }
   const columns = rows.length ? rosterColumns : ['Full name', 'MIU email', 'Student ID', 'Faculty', 'Major', 'Phone', 'Role', 'Study year'];
@@ -60,7 +61,7 @@ export function previewMembershipImport(state, user, input, clock, accounts, now
       requireCondition(['', 'active', 'removed'].includes(status.toLowerCase()), 'Enter Active or Removed.');
       const active = status.toLowerCase() !== 'removed';
       const previous = data.memberships.find(member => member.seasonId === seasonId && member.email === email);
-      const change = { teamId, seasonId, name, email, studentId, faculty, major, phone, studyYear, role: role.toLowerCase().replace(/\s+/g, '_') || previous?.role || 'junior', active, revision: previous?.revision ?? 0 };
+      const change = { teamId, seasonId, name, email, studentId, faculty, major, phone, studyYear, role: membershipRoleFromText(role) || previous?.role || 'junior', active, revision: previous?.revision ?? 0 };
       if (renewalYear && previous?.teamId === teamId && managerRoles.includes(previous.role) && !canOverseeAdmissions(user) &&
         previous.active && active && previous.role === change.role) {
         changes.push({ row: index + 2, name, email, action: 'Keep manager (Office-managed)' });

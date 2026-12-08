@@ -12,20 +12,14 @@ const AdmissionsOffice = lazy(() => import('./AdmissionsOffice.jsx'));
 const AdmissionsTeam = lazy(() => import('./AdmissionsTeam.jsx'));
 
 const staffPages = {
-  outside: ['arrivals'],
-  inside_007: ['handoff'],
-  inside_oob: ['handoff'],
   registrar: ['queues', 'handoff'],
   advising_staff: ['queues'],
   finance_staff: ['queues'],
   admin: ['overview', 'accounts', 'bookings', 'queues', 'arrivals', 'handoff', 'reports', 'controls'],
 };
 
-const usherRoles = ['outside', 'inside_007', 'inside_oob'];
-
 export function homeFor(role) {
   if (role === 'admissions_office') return '/admissions';
-  if (usherRoles.includes(role)) return '/home';
   return Object.hasOwn(staffPages, role) ? '/staff/' + staffPages[role][0] : '/home';
 }
 
@@ -90,7 +84,7 @@ export function Page({ route, user, config, theme }) {
     if (Workspace) return <Suspense fallback={<LoadingScreen label="Loading your page…" />}><Workspace user={user} /></Suspense>;
   }
   const staff = staffPages[user.role];
-  const customerAccess = !staff || usherRoles.includes(user.role);
+  const customerAccess = !staff;
   if (user.role === 'admin' && area === 'staff' && ['student', 'applicant'].includes(detail)) {
     const params = new URLSearchParams(window.location.search);
     if (params.get('view') === 'tickets') return <Tickets focused={params.get('ticket')} workspaceRole={detail} />;

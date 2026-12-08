@@ -2,7 +2,8 @@ import { admissionsData, admissionsOverview, canManageTeam, canOverseeAdmissions
   recordAdmissionsChange } from './admissions-membership.js';
 import { confirmMembershipImport, membershipTemplate, previewMembershipImport } from './admissions-import.js';
 import { requireCondition } from './queue.js';
-import { createTask, grantCoverage, markMyAttendance, requestCorrection, reviewCorrection, saveBatch, saveDailyTasks, schedulingOverview } from './admissions-scheduling.js';
+import { createTask, updateTask, grantCoverage, markHere, markPresence, requestCorrection, reviewCorrection, saveBackup, saveBatch, saveDailyTasks, schedulingOverview } from './admissions-scheduling.js';
+import { memberActivity, memberActivityReport } from './admissions-activity.js';
 import { attendanceWorkbook } from './admissions-attendance-report.js';
 import { operationsAccess } from './admissions-operation-access.js';
 import { canStaffServe, getService, saveService, serviceCatalog, serviceRooms } from './service-catalog.js';
@@ -33,25 +34,20 @@ export function mountAdmissions(api, clock, deliverNotices) {
       ...admissionsOverview(state, req.user, now),
       day: now.day,
       operations: access.available,
-      ...(access.available && { primaryOperation: access.outside ? 'check-in' :
-        access.personalRooms.size || access.teamRooms.size || !access.canWalkIn ? 'handoffs' : 'walk-in' }),
-      ...(req.user.role === 'admin' && { assignmentOnly: state.admissions?.assignmentOnly === true }),
+      // Room tasks open their room first; any other task opens check-in. No task: no tools.
+      ...(access.available && { primaryOperation: access.personalRooms.size ? 'handoffs' : access.outside ? 'check-in' :
+        access.teamRooms.size || !access.canWalkIn ? 'handoffs' : 'walk-in', rooms: [...access.personalRooms] }),
     });
   });
-  api.post('/admissions/cutover', async (req, res) => {
-    requireCondition(req.user.role === 'admin' && req.body.confirm === true, 'Administrator cutover confirmation required.', 403);
-    const accounts = await req.accountAuth.accounts();
-    requireCondition(!accounts.some(account => ['outside', 'inside_007', 'inside_oob'].includes(account.role)),
-      'Convert or disable all permanent usher accounts before cutover.', 409);
-    res.json(await req.queueStore.change(state => {
-      const data = state.admissions ??= admissionsData(state);
-      if (data.assignmentOnly) return { assignmentOnly: true };
-      data.assignmentOnly = true;
-      return recordAdmissionsChange(state, req.user, clock(), 'access.assignment_only', { assignmentOnly: false }, { assignmentOnly: true });
-    }));
+  api.get('/admissions/activity', async (req, res) => {
+    res.json(memberActivity(await req.queueStore.read(), req.user, await req.accountAuth.accounts(), req.query, clock()));
+  });
+  api.get('/admissions/activity.xlsx', async (req, res) => {
+    const activity = memberActivity(await req.queueStore.read(), req.user, await req.accountAuth.accounts(), req.query, clock());
+    res.attachment('miu-admissions-member-activity.xlsx').send(Buffer.from(await memberActivityReport(activity)));
   });
   api.get('/admissions/configuration', async (req, res) => {
-    requireCondition(canOverseeAdmissions(req.user), 'Admissions configuration access required.', 403);
+    requireCondition(req.user.role === 'admin', 'Only Admin can change services and rooms.', 403);
     const state = await req.queueStore.read();
     const services = serviceCatalog(state);
     res.json({ services, numbering: state.roomNumbering ?? {}, staffRooms: state.staffRooms ?? {},
@@ -61,7 +57,7 @@ export function mountAdmissions(api, clock, deliverNotices) {
         .map(({ id, name, role }) => ({ id, name, role })) });
   });
   api.put('/admissions/configuration/operational-day', async (req, res) => {
-    requireCondition(canOverseeAdmissions(req.user), 'Admissions configuration access required.', 403);
+    requireCondition(req.user.role === 'admin', 'Only Admin can change services and rooms.', 403);
     const { start } = req.body;
     requireCondition(typeof start === 'string' && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(start), 'Enter a valid Cairo time.');
     const minutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3));
@@ -73,7 +69,7 @@ export function mountAdmissions(api, clock, deliverNotices) {
     }));
   });
   api.put('/admissions/configuration/services/:key', async (req, res) => {
-    requireCondition(canOverseeAdmissions(req.user), 'Admissions configuration access required.', 403);
+    requireCondition(req.user.role === 'admin', 'Only Admin can change services and rooms.', 403);
     res.json(await req.queueStore.change(state => {
       const previous = getService(state, req.params.key);
       const next = saveService(state, req.params.key, req.body);
@@ -81,7 +77,7 @@ export function mountAdmissions(api, clock, deliverNotices) {
     }));
   });
   api.put('/admissions/configuration/numbering', async (req, res) => {
-    requireCondition(canOverseeAdmissions(req.user), 'Admissions configuration access required.', 403);
+    requireCondition(req.user.role === 'admin', 'Only Admin can change services and rooms.', 403);
     res.json(await req.queueStore.change(state => {
       const { room } = req.body;
       requireCondition(Object.entries(serviceCatalog(state)).some(([key, service]) => serviceRooms(key, service).includes(room)),
@@ -94,7 +90,7 @@ export function mountAdmissions(api, clock, deliverNotices) {
     }));
   });
   api.put('/admissions/configuration/staff-rooms', async (req, res) => {
-    requireCondition(canOverseeAdmissions(req.user), 'Admissions configuration access required.', 403);
+    requireCondition(req.user.role === 'admin', 'Only Admin can change services and rooms.', 403);
     const { accountId, rooms } = req.body;
     const account = (await req.accountAuth.accounts()).find(item => item.id === accountId);
     requireCondition(account && ['registrar', 'advising_staff', 'finance_staff'].includes(account.role), 'Choose an existing staff member.');
@@ -162,8 +158,9 @@ export function mountAdmissions(api, clock, deliverNotices) {
     res.attachment('miu-admissions-attendance.xlsx').send(Buffer.from(report));
   });
   const schedulingActions = {
-    batches: saveBatch, tasks: createTask, schedules: saveDailyTasks, coverage: grantCoverage,
-    'attendance/self': markMyAttendance, 'corrections/request': requestCorrection, 'corrections/review': reviewCorrection,
+    batches: saveBatch, tasks: createTask, 'tasks/update': updateTask, schedules: saveDailyTasks, coverage: grantCoverage,
+    'attendance/self': markHere, 'attendance/here': markHere, 'attendance/mark': markPresence, backups: saveBackup,
+    'corrections/request': requestCorrection, 'corrections/review': reviewCorrection,
     announcements: postAnnouncement, events: saveEvent, 'events/attendance': recordEventDay,
   };
   for (const [path, action] of Object.entries(schedulingActions)) {
@@ -186,6 +183,10 @@ export function mountAdmissions(api, clock, deliverNotices) {
           const emails = [...new Set([...result.members, ...result.exceptions.map(item => item.memberId)].map(id => emailById.get(id)).filter(Boolean))];
           queueAdmissionsNotice(state, now, { key: 'batch:' + result.id + ':' + result.revision, emails,
             title: 'Admissions batch updated', message: result.name + ' · ' + result.start + ' to ' + result.end });
+        } else if (path === 'backups' && result.active) {
+          queueAdmissionsNotice(state, now, { key: 'backup:' + result.id, emails: [emailById.get(result.memberId)].filter(Boolean),
+            title: 'You are the team backup',
+            message: result.start + ' to ' + result.end + ': assign daily tasks, give cover, mark attendance and handle file requests.' });
         } else if (path === 'corrections/review') {
           queueAdmissionsNotice(state, now, { key: 'correction:' + result.id, emails: [result.email],
             title: 'Attendance correction reviewed', message: result.day + ' · ' + result.status });

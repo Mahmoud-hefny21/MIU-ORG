@@ -102,8 +102,20 @@ export function describeSavedMutation(path, method, body, result) {
   if (clean === '/admissions/configuration/staff-rooms') {
     return { title: 'Room access saved', actionLabel: 'View saved' };
   }
-  if (clean === '/admissions/cutover') {
-    return { title: 'Access mode saved' };
+  if (clean === '/admissions/attendance/here') {
+    return { title: "You're checked in for today" };
+  }
+  if (clean === '/admissions/attendance/mark') {
+    return { title: 'Attendance updated' };
+  }
+  if (clean === '/admissions/tasks/update') {
+    return { title: 'Task tool saved' };
+  }
+  if (clean === '/profile/details') {
+    return { title: 'Your details are saved' };
+  }
+  if (clean === '/admissions/backups') {
+    return { title: 'Backup saved' };
   }
   if (clean === '/operations/check-in') {
     return { title: 'Check-in saved' };

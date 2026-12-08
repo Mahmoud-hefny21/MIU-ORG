@@ -3,7 +3,7 @@
     position: fixed;
     overflow: hidden;
     top: 86px;
-    right: max(14px, calc((100vw - 1280px) / 2));
+    right: clamp(14px, 2.4vw, 36px);
     z-index: 35;
     width: min(396px, calc(100% - 28px));
     display: grid;

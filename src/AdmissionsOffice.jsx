@@ -1,4 +1,5 @@
-import { CalendarClock, ChartNoAxesColumn, ClipboardList, FileSpreadsheet, LayoutDashboard, Megaphone, Settings, Users } from 'lucide-react';
+import { CalendarClock, ChartNoAxesColumn, ClipboardList, FileSpreadsheet, LayoutDashboard, Megaphone, Settings, UserCheck, Users } from 'lucide-react';
+import AdmissionsActivity from './AdmissionsActivity.jsx';
 import { AdmissionsNavigation, AdmissionsWorkspace, MembershipEditor, useAdmissionsView } from './admissions-components.jsx';
 import MembershipImport from './MembershipImport.jsx';
 import AdmissionsScheduling from './AdmissionsScheduling.jsx';
@@ -7,19 +8,21 @@ import AdmissionsConfiguration from './AdmissionsConfiguration.jsx';
 import AdmissionsCommunications from './AdmissionsCommunications.jsx';
 import AdmissionsDashboard from './AdmissionsDashboard.jsx';
 
-const pages = [
+const allPages = [
   ['home', LayoutDashboard, 'Overview', 'Overview'],
   ['schedule', CalendarClock, 'Tasks & schedule', 'Tasks'],
   ['members', Users, 'Teams & membership', 'Members'],
+  ['activity', UserCheck, 'Member activity', 'Activity'],
   ['operations', ClipboardList, 'Live operations', 'Ops'],
   ['updates', Megaphone, 'Updates & events', 'Updates'],
-  ['settings', Settings, 'Services & rooms', 'Settings'],
+  ['settings', Settings, 'Services & rooms', 'Settings', 'admin'],
   ['reports', FileSpreadsheet, 'Reports', 'Reports'],
 ];
 
 const officeViewMeta = {
   home: { title: 'Admissions Office', subtitle: 'Manage teams, daily schedules, attendance, rooms, and live operations.', icon: LayoutDashboard },
   schedule: { title: 'Tasks & Schedule', subtitle: 'Assign daily tasks, manage shift batches, and export attendance.', icon: CalendarClock },
+  activity: { title: 'Member Activity', subtitle: 'Who works and who does not: days assigned, present and missed, and the work each member recorded.', icon: UserCheck },
   members: { title: 'Teams & Membership', subtitle: 'Create teams & seasons, manage student rosters, and import from Excel.', icon: Users },
   operations: { title: 'Live Operations', subtitle: 'Verify arrivals, register walk-ins, handle handoffs, and track file requests.', icon: ClipboardList },
   updates: { title: 'Updates & Events', subtitle: 'Manage campus events, record attendance, and publish team announcements.', icon: Megaphone },
@@ -27,7 +30,11 @@ const officeViewMeta = {
   reports: { title: 'Reports', icon: FileSpreadsheet },
 };
 
+// Each page lists the roles that see it; a page without a role list is for Admin and Admissions Office.
+const pagesFor = role => allPages.filter(page => !page[4] || page[4] === role).map(page => page.slice(0, 4));
+
 export default function AdmissionsOffice({ user }) {
+  const pages = pagesFor(user.role);
   const [selection, navigate] = useAdmissionsView(pages);
   const { view } = selection;
   const adminLink = user.role === 'admin' ? { href: '/staff/overview', icon: ChartNoAxesColumn, label: 'Admin panel', shortLabel: 'Admin' } : null;
@@ -41,20 +48,8 @@ export default function AdmissionsOffice({ user }) {
     {view === 'home' && <AdmissionsDashboard overview={data} onNavigate={navigate} />}
     {view === 'reports' && <AdmissionsDashboard overview={data} onNavigate={navigate} reportsOnly />}
     {view === 'operations' && <Operations user={user} view="admissions" initialTool={selection.tool} embedded />}
-    {view === 'settings' && <>
-      <AdmissionsConfiguration seasons={data.seasons} submit={submit} busy={busy} />
-      {data.assignmentOnly === false && <details className="panel stack">
-        <summary>Switch ushers to daily task-based access (Cutover)</summary>
-        <p className="muted">Usher accounts become normal student accounts. They then get tools only from published daily tasks. Publish today's tasks first.</p>
-        <form className="stack" onSubmit={event => {
-          event.preventDefault();
-          submit('/admissions/cutover', 'POST', { confirm: true });
-        }}>
-          <label className="admissions-checkbox"><input type="checkbox" required /> I published today's tasks and understand this cannot be undone here</label>
-          <div className="admissions-actions"><button className="button primary" disabled={busy}>Enable assignment-only access</button></div>
-        </form>
-      </details>}
-    </>}
+    {view === 'settings' && user.role === 'admin' && <AdmissionsConfiguration seasons={data.seasons} submit={submit} busy={busy} />}
+    {view === 'activity' && <AdmissionsActivity />}
     {view === 'members' && <>
       <details className="panel stack" open={!data.teams.length || undefined}>
         <summary>Add a team</summary>

@@ -63,6 +63,7 @@ export function bookingJourney(state, id) {
   add(ticket.checkedInAt, 'Checked in', ticket.checkedInBy ?? ticket.walkInBy);
   add(ticket.calledAt, 'Called', ticket.staffId);
   add(ticket.finishedAt, 'Completed', ticket.staffId);
+  add(ticket.noShowAt, 'No show', ticket.staffId);
   add(ticket.replacedAt, 'Reservation replaced');
   add(ticket.cancelledAt, 'Reservation cancelled');
   for (const entry of ticket.numberHistory ?? []) add(entry.at, 'Room transfer', entry.actorId, entry.room + ' · ' + entry.label);

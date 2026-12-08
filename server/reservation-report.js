@@ -8,6 +8,7 @@ const statusLabels = {
   called: 'Called',
   skipped: 'Skipped temporarily',
   completed: 'Completed',
+  no_show: 'No show',
   replaced: 'Replaced',
   cancelled: 'Cancelled',
 };
@@ -16,9 +17,6 @@ const accountTypeLabels = {
   applicant: 'Accepted Applicant',
   student: 'MIU Student',
   admin: 'Administrator',
-  outside: 'Outside Usher',
-  inside_007: 'Inside Usher · Room 007',
-  inside_oob: 'Inside Usher · Room OOB',
   registrar: 'Registrar Staff',
   advising_staff: 'Academic Advising Staff',
   finance_staff: 'Finance Staff',
@@ -132,7 +130,7 @@ export async function createReservationReport(tickets, reportDay, accounts = [],
       (a.ticket.start || '').localeCompare(b.ticket.start || '') ||
       (a.ticket.label || '').localeCompare(b.ticket.label || ''));
 
-  const totals = { completed: 0, booked: 0, checked_in: 0, called: 0, skipped: 0, replaced: 0 };
+  const totals = { completed: 0, booked: 0, checked_in: 0, called: 0, skipped: 0, replaced: 0, no_show: 0 };
   let lateAdmissions = 0;
   const durations = [];
   const allowedServices = activeScope.serviceKeys.map(key => catalog[key]?.name).filter(Boolean);
@@ -212,7 +210,7 @@ export async function createReservationReport(tickets, reportDay, accounts = [],
     ['Checked in', totals.checked_in, 'Arrival was verified with no call recorded'],
     ['Booked', totals.booked, 'Reservation was made with no check-in recorded'],
     ['Replaced', totals.replaced, 'Missed reservation replaced by a newer booking'],
-    ['Late admissions', lateAdmissions, 'Late arrivals explicitly admitted by an authorized usher'],
+    ['Late admissions', lateAdmissions, 'Late arrivals explicitly admitted by an usher on task'],
     ['Completion rate', activeTotal > 0 ? completionRate : '—', 'Completed reservations as a percentage of non-replaced reservations'],
     ['Average service duration', averageDuration ?? '—', 'Average time from ticket call to service completion (hh:mm:ss)'],
     ['Dashboard scope', activeScope.label, 'Role-scoped data included in this report'],

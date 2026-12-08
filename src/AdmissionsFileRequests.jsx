@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Section } from './components.jsx';
+import { formatMiuId } from './miu-id.js';
 
 const labels = {
   pending: 'Pending', searching: 'Searching', found: 'Found', delivered: 'Delivered',
@@ -21,7 +22,7 @@ export default function FileRequests({ requests, submit }) {
             <h3>{request.label} · {request.name}</h3>
             <span className="pill">{labels[request.status]}</span>
           </div>
-          <p className="muted">{[request.room, request.studentId, request.major, request.requirement].filter(Boolean).join(' · ')}</p>
+          <p className="muted">{[request.room, formatMiuId(request.studentId), request.major, request.requirement].filter(Boolean).join(' · ')}</p>
           {actions.length > 0 && <div className="admissions-actions">{actions.map(status => <button className={'button ' + (status === 'searching' || status === 'delivered' || status === 'found' ? 'primary' : 'secondary')} key={status}
             type="button" disabled={Boolean(working)} onClick={async () => {
               setWorking(request.id);

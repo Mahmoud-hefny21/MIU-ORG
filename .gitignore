@@ -5,3 +5,13 @@ dist/
 !.env.example
 *.log
 .vercel/
+
+# graphify generated graph
+graphify-out/
+
+# Local notes and editor settings: never pushed
+*.md
+*.pdf
+docs/
+.claude/
+.vscode/

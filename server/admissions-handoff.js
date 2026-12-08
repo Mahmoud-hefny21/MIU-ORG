@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { admissionsData, canManageTeam, canOverseeAdmissions, recordAdmissionsChange } from './admissions-membership.js';
+import { admissionsData, canOverseeAdmissions, canRunDay, recordAdmissionsChange } from './admissions-membership.js';
 import { operationsAccess, roomTeamScope } from './admissions-operation-access.js';
 import { requireCondition, services } from './queue.js';
+import { facultyName, isMiuId, normalizeMiuId } from '../src/miu-id.js';
 
 const activeStatuses = ['pending', 'searching', 'found'];
 const transitions = { searching: ['found', 'not_found', 'cancelled'], found: ['delivered', 'not_found', 'cancelled'] };
@@ -16,7 +17,10 @@ export function updateVisitDetails(ticket, input) {
     requireCondition(typeof value === 'string' && value.trim().length <= max, 'Enter valid visit details.');
     details[key] = value.trim();
   }
-  requireCondition(!details.studentId || /^\d+$/.test(details.studentId), 'Enter a valid MIU ID.');
+  if (details.studentId) details.studentId = normalizeMiuId(details.studentId);
+  requireCondition(!details.studentId || isMiuId(details.studentId) || /^\d+$/.test(details.studentId),
+    'Enter the MIU ID as year/ID, for example 2024/06700.');
+  if (details.faculty) details.faculty = facultyName(details.faculty);
   const [firstName, ...otherNames] = (ticket.name ?? '').split(/\s+/);
   ticket.visit = { firstName, secondName: otherNames.join(' '), ...ticket.visit, ...details };
   if (details.firstName !== undefined || details.secondName !== undefined) {
@@ -32,7 +36,8 @@ export function operationalTicket(ticket) {
   return {
     id: ticket.id, label: ticket.label, name: ticket.name, room: ticket.room, visitRevision: ticket.visitRevision ?? 0,
     education: ticket.education, note: ticket.note, handoff: ticket.handoff, status: ticket.status,
-    checkedInAt: ticket.checkedInAt, service: ticket.service, serviceCode: ticket.serviceCode ?? services[ticket.service]?.prefix,
+    checkedInAt: ticket.checkedInAt, calledAt: ticket.calledAt ?? null, startedAt: ticket.startedAt ?? null, recalledAt: ticket.recalledAt ?? null,
+    priorityOrder: ticket.priorityOrder ?? null, service: ticket.service, serviceCode: ticket.serviceCode ?? services[ticket.service]?.prefix,
     fileRequirement: ticket.fileRequirement ?? null,
     visit: { firstName, secondName, ...ticket.visit },
   };
@@ -43,7 +48,7 @@ export function visibleFileRequests(state, user, clock, tickets) {
   const access = operationsAccess(state, user, clock);
   const visibleIds = new Set(tickets.map(ticket => ticket.id));
   const canManage = request => canOverseeAdmissions(user) ||
-    Boolean(request.teamId && canManageTeam(state, user, request.teamId, request.seasonId, clock.day));
+    Boolean(request.teamId && canRunDay(state, user, request.teamId, request.seasonId, clock.day));
   return (data.fileRequests ?? []).filter(request =>
     request.day === clock.day && (canManage(request) ||
       (visibleIds.has(request.ticketId) && access.canPrepare(request.room))))
@@ -77,7 +82,7 @@ export function updateFileRequest(state, user, id, status, clock) {
   const requests = admissionsData(state).fileRequests ?? [];
   const previous = requests.find(request => request.id === id);
   requireCondition(previous && (canOverseeAdmissions(user) ||
-    (previous.teamId && canManageTeam(state, user, previous.teamId, previous.seasonId, clock.day))), 'File request not found.', 404);
+    (previous.teamId && canRunDay(state, user, previous.teamId, previous.seasonId, clock.day))), 'File request not found.', 404);
   const claim = previous.status === 'pending' && status === 'searching';
   const cancelPending = previous.status === 'pending' && status === 'cancelled';
   requireCondition(claim || cancelPending || (previous.claimantId === user.id || canOverseeAdmissions(user)) &&

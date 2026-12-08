@@ -1,35 +1,37 @@
-import { admissionsData, canManageTeam, canOverseeAdmissions, currentMemberships } from './admissions-membership.js';
+import { admissionsData, canOverseeAdmissions, canRunDay, currentMemberships, operationalDay } from './admissions-membership.js';
+export { operationalDay };
 import { operationalCapabilities } from './admissions-scheduling.js';
 
-const legacyRooms = { inside_007: 'Room 007', inside_oob: 'Room OOB' };
 const capabilityRooms = { room_007: 'Room 007', room_oob: 'Room OOB' };
 const roomForCapability = capability => capabilityRooms[capability] ??
   (typeof capability === 'string' && capability.startsWith('room:') ? capability.slice(5) : null);
 
+// Tools come only from today's published tasks (or a leader's cover grant):
+// - any published task → check-in and walk-in
+// - a room task → that room's handoffs and file preparation
+// - no task → no tools
 export function operationsAccess(state, user, clock) {
-  const { day, minute } = clock;
+  const { day } = clock;
   const data = admissionsData(state);
-  const grantDay = minute < (data.operationalDayStart ?? 0) ?
-    new Date(Date.parse(day) - 864e5).toISOString().slice(0, 10) : day;
+  const grantDay = operationalDay(state, clock);
   const grants = operationalCapabilities(state, user, grantDay);
-  const cutover = state.admissions?.assignmentOnly === true;
   const personalRooms = new Set([...grants].map(roomForCapability).filter(Boolean));
-  if (!cutover && Object.hasOwn(legacyRooms, user.role)) personalRooms.add(legacyRooms[user.role]);
   const oversight = canOverseeAdmissions(user);
   const teamRooms = new Set();
   for (const task of data.tasks ?? []) {
     const room = roomForCapability(task.capability);
-    if (room && canManageTeam(state, user, task.teamId, task.seasonId, day)) {
-      teamRooms.add(room);
-    }
+    if (room && canRunDay(state, user, task.teamId, task.seasonId, day)) teamRooms.add(room);
   }
-  const outside = oversight || grants.has('outside') || (!cutover && user.role === 'outside');
   const memberIds = new Set(currentMemberships(state, user, grantDay).map(member => member.id));
-  const canWalkIn = oversight || (data.schedules ?? []).some(schedule =>
+  const onTask = (data.schedules ?? []).some(schedule =>
     schedule.day === grantDay && schedule.published?.some(assignment => memberIds.has(assignment.memberId)));
-  const canSee = room => outside || personalRooms.has(room) || teamRooms.has(room);
+  // desk: the dedicated Outside task (or cover) sees every room and can edit visits and move people between rooms.
+  const desk = oversight || grants.has('outside');
+  const canWalkIn = oversight || onTask;
+  const outside = desk || onTask;
+  const canSee = room => desk || personalRooms.has(room) || teamRooms.has(room);
   return {
-    outside, canSee, canWalkIn, oversight, personalRooms, teamRooms,
+    outside, desk, canSee, canWalkIn, oversight, personalRooms, teamRooms,
     available: outside || canWalkIn || user.role === 'registrar' || personalRooms.size > 0 || teamRooms.size > 0,
     canPrepare: room => oversight || personalRooms.has(room),
   };

@@ -96,8 +96,6 @@ test('staff roles download only their own dashboard scope and support custom dat
     { id: 'admin', username: 'admin', display_name: 'Admin', role: 'admin', password_hash },
     { id: 'registrar', username: 'registrar', display_name: 'Registrar Staff', role: 'registrar', password_hash },
     { id: 'finance_staff', username: 'finance_staff', display_name: 'Finance Staff', role: 'finance_staff', password_hash },
-    { id: 'inside_007', username: 'inside_007', display_name: 'Room 007 Usher', role: 'inside_007', password_hash },
-    { id: 'outside', username: 'outside', display_name: 'Outside Usher', role: 'outside', password_hash },
     { id: 'applicant', username: 'applicant', display_name: 'Applicant User', role: 'applicant', password_hash },
     { id: 'student', username: 'student', email: 'student@miuegypt.edu.eg', display_name: 'Student User', role: 'student', password_hash },
   ];
@@ -137,14 +135,12 @@ test('staff roles download only their own dashboard scope and support custom dat
   const admin = await login('admin');
   const registrar = await login('registrar');
   const finance = await login('finance_staff');
-  const room007 = await login('inside_007');
-  const outside = await login('outside');
+  const student = await login('student');
   const applicant = await login('applicant');
 
   // Customers and ushers cannot download Excel reports; staff cannot use admin all-services endpoint
   assert.equal((await request('/operations/reservations.xlsx', applicant)).status, 403);
-  assert.equal((await request('/operations/reservations.xlsx', outside)).status, 403);
-  assert.equal((await request('/operations/reservations.xlsx', room007)).status, 403);
+  assert.equal((await request('/operations/reservations.xlsx', student)).status, 403);
   assert.equal((await request('/admin/reservations.xlsx', registrar)).status, 403);
   assert.equal((await request('/admin/reservations.xlsx?from=2026-12-05&to=2026-12-01', admin)).status, 400);
   assert.equal((await request('/operations/reservations.xlsx?from=bad-date', registrar)).status, 400);

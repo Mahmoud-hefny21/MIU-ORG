@@ -178,7 +178,7 @@ try {
   await outsidePage.getByRole('button', { name: 'Walk-in', exact: true }).click();
   await outsidePage.getByRole('heading', { name: 'Walk-in', exact: true }).waitFor();
 
-  await room.getByRole('button', { name: 'Open room handoffs', exact: true }).click();
+  await room.getByRole('button', { name: 'Open Room 007', exact: true }).click();
   const handoff = room.locator('.registrar-handoff').filter({ hasText: reservation.label });
   await handoff.getByText('Fixture applicant', { exact: true }).waitFor();
   await room.getByRole('button', { name: 'Start preparation', exact: true }).click();

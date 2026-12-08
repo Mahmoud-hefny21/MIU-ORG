@@ -70,9 +70,10 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
   assert.equal((await outside('/operations/walk-ins', {})).status, 403);
   await json(await leader('/admissions/schedules', { ...schedule, revision: 1, publish: true }));
   assert.equal((await stranger('/operations')).status, 403);
-  assert.equal((await legacy('/operations')).status, 200);
-  assert.equal((await admin('/admissions/cutover', { confirm: true })).status, 409);
-  assert.equal((await office('/admissions/cutover', { confirm: true })).status, 403);
+  // Old permanent usher accounts become ordinary students: no task, no tools.
+  assert.equal((await json(await legacy('/session'))).user.role, 'student');
+  assert.equal((await legacy('/operations')).status, 403);
+  assert.equal((await admin('/admissions/cutover', { confirm: true })).status, 404);
 
   const booking = await json(await applicant('/services/registrar/reservations', { day: fixtureDay, start: '08:30',
     education: 'American', requestId: randomUUID() }), 201);
@@ -102,14 +103,18 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
   assert.equal((await json(await leader('/admissions/notices'))).filter(item => item.title === 'Admissions file request').length, 1);
   assert.equal((await json(await oob('/admissions/notices'))).filter(item => item.title === 'Admissions file request').length, 0);
 
-  const configure = (room, first, last, prefix) => office('/admissions/configuration/numbering',
+  const configure = (room, first, last, prefix) => admin('/admissions/configuration/numbering',
     { room, first, last, prefix, reset: 'daily' }, 'PUT');
+  // Services & rooms belong to Admin only.
+  assert.equal((await office('/admissions/configuration/numbering', { room: 'Room OOB', first: 1, last: 9, prefix: 'X', reset: 'daily' }, 'PUT')).status, 403);
   await json(await configure('Room OOB', 6000, 6000, 'O'));
   const input = { service: 'registrar', education: 'Egyptian Thanaweya Amma', visit: { ...visit, studentId: '00735' }, requestId: randomUUID() };
   assert.equal((await stranger('/operations/walk-ins', input)).status, 403);
   const roomAccess = await json(await inside('/operations'));
   assert.equal(roomAccess.canWalkIn, true);
-  assert.equal(roomAccess.canCheckIn, false);
+  assert.equal(roomAccess.canCheckIn, true);
+  assert.equal(roomAccess.canEditVisits, false);
+  assert.equal((await inside('/operations/handoff/' + ticket.id + '/details', { purpose: 'x' }, 'PUT')).status, 403);
   const walkIn = await json(await inside('/operations/walk-ins', input), 201);
   assert.equal(walkIn.label, 'O6000');
   assert.equal((await json(await inside('/operations/walk-ins', input), 201)).id, walkIn.id);
@@ -149,11 +154,11 @@ test('assigned Outside, room ushers, leaders and multiple staff use the same que
 test('configured online-only service displays instructions and rejects physical reservations', async t => {
   const fixture = await admissionsFixture();
   t.after(() => fixture.close());
-  const office = apiFor(fixture, await fixture.login('office'));
+  const admin = apiFor(fixture, await fixture.login('admin'));
   const applicant = apiFor(fixture, await fixture.login('applicant'));
   const input = { role: 'applicant', mode: 'online', name: 'Fixture refund', prefix: 'RF',
     location: 'Finance Office', instructions: 'Fixture instructions', onlineUrl: 'https://example.invalid/refund' };
-  await json(await office('/admissions/configuration/services/refund', input, 'PUT'));
+  await json(await admin('/admissions/configuration/services/refund', input, 'PUT'));
   assert.equal((await json(await applicant('/services'))).find(item => item.id === 'refund').mode, 'online');
   assert.equal((await applicant('/services/refund/reservations', { day: fixtureDay, start: '08:30', requestId: randomUUID() })).status, 409);
 });
@@ -163,7 +168,8 @@ test('service staff cannot export or operate outside their authorized room', asy
   t.after(() => fixture.close());
   const office = apiFor(fixture, await fixture.login('office'));
   const staff = apiFor(fixture, await fixture.login('first'));
-  await json(await office('/admissions/configuration/staff-rooms', { accountId: 'first', rooms: ['Room 007'] }, 'PUT'));
+  const admin = apiFor(fixture, await fixture.login('admin'));
+  await json(await admin('/admissions/configuration/staff-rooms', { accountId: 'first', rooms: ['Room 007'] }, 'PUT'));
   for (const [firstName, education] of [['Visible visitor', 'American'], ['Other room visitor', 'Egyptian Thanaweya Amma']]) {
     await json(await office('/operations/walk-ins', { requestId: randomUUID(), service: 'registrar', education,
       visit: { firstName, purpose: 'Fixture enrollment' } }), 201);

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { admissionsData, canManageTeam, canReadTeamReports, canOverseeAdmissions, currentMemberships, recordAdmissionsChange, validDay, verifiedStudentEmail } from './admissions-membership.js';
+import { admissionsData, canManageTeam, canReadTeamReports, canOverseeAdmissions, canRunDay, currentMemberships, operationalDay,
+  recordAdmissionsChange, validDay, verifiedStudentEmail } from './admissions-membership.js';
 import { requireCondition } from './queue.js';
 import { serviceCatalog, serviceRooms } from './service-catalog.js';
 
@@ -11,9 +12,9 @@ function configuredCapabilities(state) {
     serviceRooms(key, service).map(room => 'room:' + room))])];
 }
 
-function scope(state, user, input, clock) {
+function scope(state, user, input, clock, allowed = canManageTeam) {
   const { teamId, seasonId } = input;
-  requireCondition(canManageTeam(state, user, teamId, seasonId, clock.day), 'Team management access required.', 403);
+  requireCondition(allowed(state, user, teamId, seasonId, clock.day), 'Team management access required.', 403);
   const data = admissionsData(state);
   const season = data.seasons.find(item => item.id === seasonId);
   requireCondition(season && data.teams.some(team => team.id === teamId), 'Select an existing team and season.', 404);
@@ -98,6 +99,21 @@ export function createTask(state, user, input, clock) {
   return recordAdmissionsChange(state, user, clock, 'task.created', null, task);
 }
 
+// Leaders and assistants can rename a task or change the tool it opens. Everyone on the task gets the new tool at once.
+export function updateTask(state, user, input, clock) {
+  const { data, teamId, seasonId } = scope(state, user, input, clock);
+  const task = (data.tasks ?? []).find(item => item.id === input.id && matching(item, teamId, seasonId));
+  requireCondition(task, 'Task not found.', 404);
+  const name = input.name === undefined ? task.name : nameOf(input.name);
+  const capability = input.capability === undefined ? task.capability : input.capability || null;
+  requireCondition(!capability || configuredCapabilities(state).includes(capability), 'Select a valid operational tool.');
+  requireCondition(!data.tasks.some(item => item.id !== task.id && matching(item, teamId, seasonId) && item.name.toLowerCase() === name.toLowerCase()),
+    'This task already exists.', 409);
+  const next = { ...task, name, capability };
+  data.tasks[data.tasks.indexOf(task)] = next;
+  return recordAdmissionsChange(state, user, clock, 'task.updated', task, next);
+}
+
 function attendanceKey(email, day) {
   return email + ':' + day;
 }
@@ -120,7 +136,7 @@ export function setEventAttendance(data, member, day, event, task) {
 }
 
 export function saveDailyTasks(state, user, input, clock) {
-  const { data, season, teamId, seasonId } = scope(state, user, input, clock);
+  const { data, season, teamId, seasonId } = scope(state, user, input, clock, canRunDay);
   const { day, publish, assignments } = input;
   requireCondition(validDay(day) && day >= season.start && day <= season.end && typeof publish === 'boolean',
     'Choose a day within the season and a publication state.');
@@ -139,14 +155,19 @@ export function saveDailyTasks(state, user, input, clock) {
   if (previous && unchanged(previous.draft) && (!publish || unchanged(previous.published))) return previous;
   const schedule = { id: previous?.id ?? randomUUID(), teamId, seasonId, day, draft: clean, revision: input.revision + 1,
     published: publish ? clean : previous?.published ?? null };
+  // Publishing assigns work; it no longer counts as attendance. Members tap "I'm here" (or the leader marks them).
+  // Keep the task recorded on existing presence in step with the new assignment.
   if (publish) {
-    const members = new Map(data.memberships.map(member => [member.id, member]));
-    const updated = new Set(clean.map(assignment => assignment.memberId));
-    for (const assignment of previous?.published ?? []) {
-      if (!updated.has(assignment.memberId)) setAttendance(data, members.get(assignment.memberId), day, schedule.id, null);
-    }
-    for (const { memberId, taskId } of clean) {
-      setAttendance(data, members.get(memberId), day, schedule.id, { teamId, seasonId, memberId, taskId });
+    const taskOf = new Map(clean.map(item => [item.memberId, item.taskId]));
+    for (const row of Object.values(data.attendance ?? {})) {
+      if (row.day !== day) continue;
+      for (const [key, source] of Object.entries(row.sources)) {
+        if (!matching(source, teamId, seasonId) || source.eventId) continue;
+        if (key === schedule.id && !taskOf.has(source.memberId)) delete row.sources[key];
+        else if (key === schedule.id || key === 'here:' + source.memberId || key === 'marked:' + source.memberId) {
+          row.sources[key] = { ...source, taskId: taskOf.get(source.memberId) ?? null };
+        }
+      }
     }
   }
   if (previous) schedules[schedules.indexOf(previous)] = schedule;
@@ -154,19 +175,80 @@ export function saveDailyTasks(state, user, input, clock) {
   return recordAdmissionsChange(state, user, clock, publish ? 'schedule.published' : 'schedule.draft', previous, schedule);
 }
 
-export function markMyAttendance(state, user, input, clock) {
-  const { data, teamId, seasonId } = scope(state, user, input, clock);
-  const member = currentMemberships(state, user, clock.day).find(item => matching(item, teamId, seasonId));
-  requireCondition(member, 'Only current team leaders and assistants may mark their own attendance.', 403);
-  const source = 'self:' + member.id;
-  const previous = data.attendance?.[attendanceKey(member.email, clock.day)];
-  if (previous?.sources[source]) return { day: clock.day };
-  setAttendance(data, member, clock.day, source, { teamId, seasonId, memberId: member.id, taskId: null });
-  return recordAdmissionsChange(state, user, clock, 'attendance.self', null, { memberId: member.id, day: clock.day });
+function publishedTask(data, teamId, seasonId, memberId, day) {
+  return (data.schedules ?? []).find(item => matching(item, teamId, seasonId) && item.day === day)
+    ?.published?.find(item => item.memberId === memberId)?.taskId ?? null;
+}
+
+const presenceKeys = memberId => ['here:' + memberId, 'marked:' + memberId, 'self:' + memberId];
+
+// "I'm here": a member with a published task today (or a leader, assistant or backup) records their own presence.
+export function markHere(state, user, input, clock) {
+  const data = state.admissions ??= admissionsData(state);
+  const { teamId, seasonId } = input ?? {};
+  const day = operationalDay(state, clock);
+  const member = currentMemberships(state, user, day).find(item => matching(item, teamId, seasonId));
+  requireCondition(member, 'Admissions membership required.', 403);
+  const taskId = publishedTask(data, teamId, seasonId, member.id, day);
+  requireCondition(taskId || canRunDay(state, user, teamId, seasonId, day),
+    'Your task for today is not published yet.', 409);
+  const existing = data.attendance?.[attendanceKey(member.email, day)];
+  const already = presenceKeys(member.id).map(key => existing?.sources[key]).find(Boolean);
+  if (already) return { day, at: already.at ?? null };
+  const at = Date.now();
+  setAttendance(data, member, day, 'here:' + member.id, { teamId, seasonId, memberId: member.id, taskId, at });
+  recordAdmissionsChange(state, user, clock, 'attendance.here', null, { memberId: member.id, day, at });
+  return { day, at };
+}
+
+// Leader, assistant or backup marks a member present (forgot to tap) or not present (tapped but was not there).
+export function markPresence(state, user, input, clock) {
+  const { data, season, teamId, seasonId } = scope(state, user, input, clock, canRunDay);
+  const { memberId, day, present } = input;
+  requireCondition(validDay(day) && day >= season.start && day <= season.end && day <= clock.day && typeof present === 'boolean',
+    'Choose a valid date and attendance status.');
+  const member = data.memberships.find(item => item.id === memberId && matching(item, teamId, seasonId));
+  requireCondition(member, 'Member not found.', 404);
+  const key = attendanceKey(member.email, day);
+  const before = data.attendance?.[key] ?? null;
+  if (present) {
+    const already = presenceKeys(member.id).some(source => before?.sources[source]);
+    if (!already) setAttendance(data, member, day, 'marked:' + member.id,
+      { teamId, seasonId, memberId: member.id, taskId: publishedTask(data, teamId, seasonId, member.id, day), at: Date.now(), markedBy: user.id });
+  } else {
+    for (const source of presenceKeys(member.id)) setAttendance(data, member, day, source, null);
+    const schedule = (data.schedules ?? []).find(item => matching(item, teamId, seasonId) && item.day === day);
+    if (schedule) setAttendance(data, member, day, schedule.id, null);
+  }
+  recordAdmissionsChange(state, user, clock, 'attendance.marked', before, { memberId: member.id, day, present });
+  return { memberId: member.id, day, present };
+}
+
+// Leaders and assistants name an ordinary member to run the day while they are away.
+export function saveBackup(state, user, input, clock) {
+  const { data, season, teamId, seasonId } = scope(state, user, input, clock);
+  const backups = data.backups ??= [];
+  if (input.id) {
+    const previous = backups.find(item => item.id === input.id && matching(item, teamId, seasonId));
+    requireCondition(previous, 'Backup not found.', 404);
+    const next = { ...previous, active: false, endedBy: user.id };
+    backups[backups.indexOf(previous)] = next;
+    return recordAdmissionsChange(state, user, clock, 'backup.ended', previous, next);
+  }
+  const { memberId, start, end } = input;
+  const member = data.memberships.find(item => item.id === memberId && item.active && matching(item, teamId, seasonId));
+  requireCondition(member && !['leader', 'assistant'].includes(member.role), 'Choose an active junior or senior member.');
+  requireCondition(validDay(start) && validDay(end) && start <= end && start >= season.start && end <= season.end && end >= clock.day,
+    'Choose backup dates within the season.');
+  requireCondition(!backups.some(item => item.active && item.memberId === memberId && item.start <= end && start <= item.end),
+    'This member is already a backup on these dates.', 409);
+  const backup = { id: randomUUID(), teamId, seasonId, memberId, start, end, active: true, createdBy: user.id };
+  backups.push(backup);
+  return recordAdmissionsChange(state, user, clock, 'backup.saved', null, backup);
 }
 
 export function grantCoverage(state, user, input, clock) {
-  const { data, teamId, seasonId } = scope(state, user, input, clock);
+  const { data, teamId, seasonId } = scope(state, user, input, clock, canRunDay);
   const { memberId, capability, active } = input;
   validMembers(data, teamId, seasonId, [memberId]);
   requireCondition(configuredCapabilities(state).includes(capability) && typeof active === 'boolean', 'Choose a valid coverage tool and status.');
@@ -254,10 +336,11 @@ export function schedulingOverview(state, user, clock, day = clock.day) {
   const memberships = data.memberships.filter(member => member.email === email);
   requireCondition(canOverseeAdmissions(user) || memberships.length, 'Admissions membership required.', 403);
   const manage = item => canManageTeam(state, user, item.teamId, item.seasonId, clock.day);
+  const run = item => canRunDay(state, user, item.teamId, item.seasonId, clock.day);
   const visible = item => manage(item) || own.some(member => matching(member, item.teamId, item.seasonId));
   const reportable = item => canReadTeamReports(state, user, item.teamId, clock.day);
   const attendance = Object.values(data.attendance ?? {}).flatMap(row => {
-    const sources = attendanceSources(row).filter(source => row.email === email || manage(source));
+    const sources = attendanceSources(row).filter(source => row.email === email || run(source));
     return sources.length ? [{ day: row.day, email: row.email, sources }] : [];
   });
   const tasks = (data.tasks ?? []).filter(task => visible(task) || reportable(task) ||
@@ -272,11 +355,13 @@ export function schedulingOverview(state, user, clock, day = clock.day) {
       ...batch, members: batch.members.filter(id => own.some(member => member.id === id)),
       exceptions: batch.exceptions.filter(exception => !exception.memberId || own.some(member => member.id === exception.memberId)),
     }),
-    schedules: (data.schedules ?? []).filter(schedule => schedule.day === day && (visible(schedule) || reportable(schedule)) && (manage(schedule) || schedule.published))
-      .map(schedule => manage(schedule) ? schedule : { ...schedule, draft: null }),
+    schedules: (data.schedules ?? []).filter(schedule => schedule.day === day && (visible(schedule) || reportable(schedule)) && (run(schedule) || schedule.published))
+      .map(schedule => run(schedule) ? schedule : { ...schedule, draft: null }),
     expected: data.teams.flatMap(team => data.seasons.filter(season => day >= season.start && day <= season.end && visible({ teamId: team.id, seasonId: season.id }))
       .map(season => ({ teamId: team.id, seasonId: season.id, memberIds: expectedMembers(data, team.id, season.id, day)
-        .filter(id => manage({ teamId: team.id, seasonId: season.id }) || own.some(member => member.id === id)) }))),
-    coverage: (data.coverage ?? []).filter(grant => grant.day === clock.day && manage(grant)),
+        .filter(id => run({ teamId: team.id, seasonId: season.id }) || own.some(member => member.id === id)) }))),
+    coverage: (data.coverage ?? []).filter(grant => grant.day === clock.day && run(grant)),
+    backups: (data.backups ?? []).filter(backup => backup.active && backup.end >= clock.day &&
+      (manage(backup) || own.some(member => member.id === backup.memberId))),
   };
 }

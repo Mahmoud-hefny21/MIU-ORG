@@ -3,8 +3,8 @@ import { Clock3, Play, Settings, SlidersHorizontal, Square, Ticket, Users } from
 import { windowLabel } from './api.js';
 import { Section, serviceIcons } from './components.jsx';
 
-// peopleAhead counts tickets being served too (it is "ahead of you" for visitors); staff want only those waiting.
-export const waitingCount = queue => Math.max(0, (queue.peopleAhead || 0) - (queue.nowServing ? queue.nowServing.split(', ').length : 0));
+// Staff count only students who have checked in; peopleAhead (for visitors) also counts bookings and the ones being served.
+export const waitingCount = queue => queue.waiting ?? 0;
 
 function QueueSettings({ queue, submit }) {
   const [busy, setBusy] = useState(false);
@@ -103,6 +103,16 @@ export default function Queues({ queues, canConfigure, canCall, submit }) {
               <div><dt>Booked</dt><dd>{queue.booked}</dd></div>
               <div className="is-ok"><dt>Done</dt><dd>{queue.completed}</dd></div>
             </dl>
+
+            {queue.cancelled?.length > 0 && (
+              <ul className="stack admissions-plain-list" aria-label="Cancelled tickets">
+                {queue.cancelled.map(item => (
+                  <li className="admissions-published-item" key={item.id}>
+                    <strong>{item.label}</strong><span className="pill is-muted">Cancelled</span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {canCall && (
               <div className="queue-staff-actions">

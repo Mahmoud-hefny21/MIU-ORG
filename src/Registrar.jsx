@@ -3,8 +3,14 @@ import { ProgressButton } from './Queues.jsx';
 import './registrar.css';
 import VisitFields from './VisitFields.jsx';
 import { TransferForm } from './AdmissionsVisits.jsx';
+import { facultyCode, formatMiuId } from './miu-id.js';
 
-export default function Registrar({ handoffs, services = [], canEdit = false, submit }) {
+const fileStatus = { pending: 'File requested', searching: 'File: searching', found: 'File found', delivered: 'File delivered', not_found: 'File not found' };
+const openFile = ['pending', 'searching', 'found'];
+
+export default function Registrar({ handoffs, fileRequests = [], services = [], canEdit = false, submit }) {
+  const latestFile = new Map(fileRequests.filter(request => request.status !== 'cancelled')
+    .sort((a, b) => a.requestedAt - b.requestedAt).map(request => [request.ticketId, request]));
   return <Section title={handoffs.some(item => item.service !== 'registrar') ? 'Room handoffs' : 'Registrar handoffs'}>
         {!handoffs.length && <p className="panel">No arrivals to prepare yet.</p>}
         <div className="stack">{handoffs.map(item => <article className="panel stack registrar-handoff" key={item.id}>
@@ -18,17 +24,19 @@ export default function Registrar({ handoffs, services = [], canEdit = false, su
             </span>
           </div>
           <p>{[item.room, item.education].filter(Boolean).join(' · ')}</p>
-          <p>{[item.visit?.studentId && 'MIU ID: ' + item.visit.studentId, item.visit?.major, item.visit?.purpose,
+          <p>{[item.visit?.studentId && 'MIU ID: ' + formatMiuId(item.visit.studentId), item.visit?.faculty && facultyCode(item.visit.faculty), item.visit?.major, item.visit?.purpose,
             item.serviceCode && 'Service: ' + item.serviceCode, item.fileRequirement].filter(Boolean).join(' · ')}</p>
           {item.note && <p>{item.note}</p>}
+          {latestFile.has(item.id) && <p><span className={latestFile.get(item.id).status === 'delivered' ? 'pill live-pill' :
+            latestFile.get(item.id).status === 'not_found' ? 'pill is-warn' : 'pill'}>{fileStatus[latestFile.get(item.id).status]}</span></p>}
           {item.canPrepare && item.handoff !== 'ready' && (
             <div className="admissions-actions">
               <ProgressButton path={'/operations/handoff/' + item.id}
                 body={{ status: 'ready' }} submit={submit}>{item.service === 'registrar' ? 'Mark ready for Registrar' : 'Mark ready for staff'}</ProgressButton>
               {item.handoff === 'received' && <ProgressButton path={'/operations/handoff/' + item.id}
                 body={{ status: 'preparing' }} submit={submit} secondary>Start preparation</ProgressButton>}
-              <ProgressButton path={'/operations/handoff/' + item.id + '/file'}
-                body={{}} submit={submit} secondary>Request file</ProgressButton>
+              {!openFile.includes(latestFile.get(item.id)?.status) && <ProgressButton path={'/operations/handoff/' + item.id + '/file'}
+                body={{}} submit={submit} secondary>Request file</ProgressButton>}
             </div>
           )}
           {canEdit && ['booked', 'checked_in'].includes(item.status) && <details>

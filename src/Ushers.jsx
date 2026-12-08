@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, CheckCircle2, CalendarDays, MapPin, ScanLine, Search, Upload, UserRound } from 'lucide-react';
+import { Building2, Camera, CameraOff, CheckCircle2, CalendarDays, FileText, MapPin, ScanLine, Search, Ticket, Upload, UserRound } from 'lucide-react';
 import { api, date } from './api.js';
 import { decodeMiuCircleCode } from './circle-decoder.js';
 import { ErrorNote, Section } from './components.jsx';
+import { formatMiuId } from './miu-id.js';
 import VisitFields from './VisitFields.jsx';
 import './ushers.css';
 
@@ -78,6 +79,7 @@ export function Arrival({ submit, services = [] }) {
       if (version === lookupVersion.current) {
         setPreview(ticket);
         setVisit(ticket.visit ?? {});
+        setNote(ticket.note ?? '');
         setRouting({ service: '', room: '' });
       }
     } catch (error) {
@@ -300,11 +302,17 @@ export function Arrival({ submit, services = [] }) {
             <span className="pill">{needsLateAdmission ? 'Late arrival' : statusLabels[preview.status] || preview.status}</span>
           </header>
           <dl className="scanned-ticket-meta">
+            {preview.visit?.studentId && <div><dt>MIU ID</dt><dd><Ticket size={14} aria-hidden="true" /> {formatMiuId(preview.visit.studentId)}</dd></div>}
+            {(preview.visit?.faculty || preview.visit?.major) && (
+              <div><dt>Faculty</dt><dd><Building2 size={14} aria-hidden="true" /> {[preview.visit.faculty, preview.visit.major].filter(Boolean).join(' · ')}</dd></div>
+            )}
             <div><dt>Service</dt><dd>{preview.serviceName}</dd></div>
-            <div><dt>Location</dt><dd><MapPin size={14} /> {preview.room}</dd></div>
-            <div><dt>Arrival day</dt><dd><CalendarDays size={14} /> {date(preview.day)}</dd></div>
+            <div><dt>Location</dt><dd><MapPin size={14} aria-hidden="true" /> {preview.room}</dd></div>
+            <div><dt>Arrival day</dt><dd><CalendarDays size={14} aria-hidden="true" /> {date(preview.day)}</dd></div>
             {preview.education && <div><dt>System</dt><dd>{preview.education}</dd></div>}
-            {preview.fileRequirement && <div><dt>File preparation</dt><dd>{preview.fileRequirement}</dd></div>}
+            {preview.visit?.purpose && <div className="is-full"><dt>Visit purpose</dt><dd><FileText size={14} aria-hidden="true" /> {preview.visit.purpose}</dd></div>}
+            {preview.note && <div className="is-full"><dt>Notes</dt><dd>{preview.note}</dd></div>}
+            {preview.fileRequirement && <div className="is-full"><dt>File preparation</dt><dd>{preview.fileRequirement}</dd></div>}
           </dl>
           {blockedReason && <p className="error" role="alert">{blockedReason}</p>}
           <button type="button" className="text-button" disabled={busy} onClick={() => {

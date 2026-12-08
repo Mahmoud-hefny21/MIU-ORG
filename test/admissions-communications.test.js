@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { changeMembership, createSeason, createTeam } from '../server/admissions-membership.js';
 import { communicationsOverview, markNoticesRead, postAnnouncement, recordEventDay, saveEvent, userNotices } from '../server/admissions-communications.js';
-import { createTask, saveDailyTasks, schedulingOverview } from '../server/admissions-scheduling.js';
+import { createTask, markHere, saveDailyTasks, schedulingOverview } from '../server/admissions-scheduling.js';
 
 test('announcements restrict recipients and event attendance deduplicates and retains details', () => {
   const clock = { day: '2026-07-12' };
@@ -36,6 +36,7 @@ test('announcements restrict recipients and event attendance deduplicates and re
   const task = createTask(state, leader.user, { ...scope, name: 'Tent' }, clock);
   saveDailyTasks(state, leader.user, { ...scope, day: clock.day, revision: 0, publish: true,
     assignments: [{ memberId: junior.member.id, taskId: task.id }] }, clock);
+  markHere(state, junior.user, scope, clock);
   const seasonal = saveEvent(state, office, { ...scope, name: 'Open Campus', location: 'Campus', start: clock.day,
     end: clock.day, participants: [{ memberId: junior.member.id, task: 'Guide' }], revision: 0, published: true }, clock);
   recordEventDay(state, assistant.user, { id: seasonal.id, revision: seasonal.revision, day: clock.day, members: [junior.member.id] }, clock);

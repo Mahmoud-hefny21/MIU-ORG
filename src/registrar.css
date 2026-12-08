@@ -16,6 +16,13 @@
   .registrar-handoff .pill { justify-self: start; }
   .registrar-handoff p { color: var(--muted); font-size: .92rem; }
 
+  @media (min-width: 1200px) {
+    .stack:has(> .registrar-handoff) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+    }
+  }
+
   .staff-workspace-nav {
     display: inline-flex;
     flex-wrap: wrap;
