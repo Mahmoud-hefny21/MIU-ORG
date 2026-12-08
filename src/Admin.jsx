@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, AlertTriangle, BarChart3, Building2, CalendarDays, ChartNoAxesColumn, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, FileSpreadsheet, Layers, LayoutList, Radio, RefreshCw, ScanLine, Settings, UsersRound, Zap } from 'lucide-react';
+import { Activity, AlertTriangle, BarChart3, Building2, CalendarDays, ChartNoAxesColumn, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, FileSpreadsheet, Layers, LayoutList, Radio, RefreshCw, ScanLine, Settings, UsersRound } from 'lucide-react';
 import { api } from './api.js';
 import { DashboardHeading, ErrorNote, LoadingScreen, MobileOverflowMenu, ReportExport, Section, serviceIcons, useData } from './components.jsx';
 import Operations from './Operations.jsx';
@@ -318,7 +318,7 @@ function Overview() {
           <div className="dashboard-card-head">
             <div>
               <h3><BarChart3 size={18} aria-hidden="true" /> Booking Activity</h3>
-              <small className="muted">Last 7 calendar days</small>
+              <small className="muted dashboard-card-sub">Last 7 calendar days</small>
             </div>
             <div className="admin-chart-toggle" role="group" aria-label="Chart mode">
               <button type="button" aria-pressed={chartMode === 'bookings'} onClick={() => setChartMode('bookings')}>Bookings</button>
@@ -384,19 +384,6 @@ function Overview() {
           </dl>
         </article>
 
-        <article className="panel admin-card">
-          <div className="dashboard-card-head">
-            <h3><Zap size={17} aria-hidden="true" /> Quick Actions</h3>
-          </div>
-          <div className="admin-quick-grid">
-            <a className="admin-quick-tile" href="/staff/accounts"><UsersRound size={20} aria-hidden="true" /><span>Manage Users</span></a>
-            <a className="admin-quick-tile" href="/staff/bookings"><CalendarDays size={20} aria-hidden="true" /><span>Bookings</span></a>
-            <a className="admin-quick-tile" href="/staff/queues"><LayoutList size={20} aria-hidden="true" /><span>Queue Settings</span></a>
-            <a className="admin-quick-tile" href="/staff/arrivals"><ScanLine size={20} aria-hidden="true" /><span>Arrivals</span></a>
-            <a className="admin-quick-tile" href="/staff/reports"><FileSpreadsheet size={20} aria-hidden="true" /><span>Export Reports</span></a>
-            <a className="admin-quick-tile" href="/staff/controls"><Settings size={20} aria-hidden="true" /><span>System Controls</span></a>
-          </div>
-        </article>
       </div>
     </>}
   </section>;

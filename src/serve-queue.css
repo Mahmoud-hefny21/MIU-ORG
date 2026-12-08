@@ -44,6 +44,8 @@
     gap: 10px;
   }
   .serve-header-info, .serve-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .serve-header-actions { justify-content: flex-end; }
+  .serve-lock-note { flex-basis: 100%; margin: 0; font-size: .8rem; text-align: right; }
   .serve-chip {
     display: inline-flex;
     align-items: center;

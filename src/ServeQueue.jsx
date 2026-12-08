@@ -236,6 +236,7 @@ function Serve({ queue, services, submit, live }) {
           onClick={async () => { setBusy('switch'); await submit(base + '/duty', 'POST', { active: false }); setBusy(''); }}>
           <ArrowLeftRight size={16} aria-hidden="true" /> Switch service
         </button>
+        {current && !queue.paused && <p className="muted serve-lock-note">Finish your current student to take a break or switch service.</p>}
       </div>
     </header>
 

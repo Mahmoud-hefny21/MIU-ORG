@@ -213,7 +213,7 @@
   .admin-bottom-grid {
     display: grid;
     gap: 16px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
   }
   .admin-card {
@@ -251,9 +251,7 @@
   .admin-live-name strong {
     font-size: .88rem;
     font-weight: 780;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .admin-live-icon {
     flex: 0 0 auto;
@@ -425,36 +423,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .admin-quick-grid {
-    flex: 1;
-    display: grid;
-    gap: 10px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-  }
-  .admin-quick-tile {
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 7px;
-    min-height: 76px;
-    padding: 12px 10px;
-    border-radius: 14px;
-    border: 1px solid var(--line);
-    background: var(--soft);
-    color: var(--ink);
-    font-size: .8rem;
-    font-weight: 740;
-    text-align: center;
-    text-decoration: none;
-    transition: border-color var(--ease), background-color var(--ease), transform var(--ease);
-  }
-  .admin-quick-tile svg { color: var(--brand); }
-  .admin-quick-tile:hover {
-    border-color: var(--accent);
-    background: var(--card);
-    transform: translateY(-2px);
-  }
 
   .admin-kpi-4 {
     display: grid;
@@ -563,23 +531,14 @@
   @media (max-width: 1360px) {
     .admin-bottom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-bottom-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .admin-bottom-grid > :last-child:nth-child(odd) .admin-quick-grid {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
   }
   @media (min-width: 1025px) and (max-width: 1240px) {
     .admin-kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-mid-grid { grid-template-columns: 1fr; }
-    .admin-bottom-grid > :last-child:nth-child(odd) .admin-quick-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
   }
   @media (max-width: 900px) {
     .admin-kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .admin-mid-grid { grid-template-columns: 1fr; }
-    .admin-bottom-grid > :last-child:nth-child(odd) .admin-quick-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
     .dashboard-priorities .admissions-toolbar-left {
       max-width: none;
       flex: 1 1 100%;
@@ -616,9 +575,6 @@
       width: 100%;
     }
   }
-  @media (max-width: 580px) {
-    .admin-quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
 
   /* ── Service Activity Cards ──────────────────────────────────────── */
   .dashboard-card-head {
@@ -637,6 +593,7 @@
     color: var(--ink);
   }
   .dashboard-card-head h3 svg { color: var(--brand); flex: 0 0 auto; }
+  .dashboard-card-sub { display: block; margin-top: 2px; }
 
   /* ── Accounts Directory View ─────────────────────────────────────── */
   .admin-account-list { display: grid; gap: 8px; margin-top: 12px; }
