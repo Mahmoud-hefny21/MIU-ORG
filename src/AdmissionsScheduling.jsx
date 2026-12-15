@@ -487,7 +487,7 @@ export default function AdmissionsScheduling({ data, submit, busy, oversight = f
         day={work.day} members={members} tasks={tasks} schedule={schedule} expected={expected} submit={save} busy={busy}
         onShowAttendance={() => { setTab('here'); hereTab.current?.focus(); }}
         setup={!backupOnly && !tasks.length && <div className="admissions-actions">
-          <p className="muted">No tasks yet. Add the day's roles, such as Outside Desk or Room 007, in Setup.</p>
+          <p className="muted">No tasks yet. Add the day's tasks, such as Outside Desk or Room 007, in Setup.</p>
           <button type="button" className="button primary" onClick={() => { setTab('setup'); setupTab.current?.focus(); }}><Plus size={15} aria-hidden="true" /> Add tasks</button>
         </div>} />
     </div>
@@ -530,14 +530,14 @@ export default function AdmissionsScheduling({ data, submit, busy, oversight = f
           </ul> : null}
           <details>
             <summary>What do tools do?</summary>
-          <dl className="admissions-tool-guide">
-            <div><dt>Scan arrivals</dt><dd>Checks in visitors who booked, by QR or ticket number.</dd></div>
-            <div><dt>Walk-ins</dt><dd>Registers visitors who arrive without a booking.</dd></div>
-            <div><dt>Desk control</dt><dd>Edits visit details, moves visitors between rooms and sees every room. Includes scanning.</dd></div>
-            <div><dt>A room (Room 007, Room OOB…)</dt><dd>Sees that room&rsquo;s visitors and prepares their files.</dd></div>
-            <div><dt>Everyone on a task</dt><dd>Taps &ldquo;I&rsquo;m here&rdquo; and can move a visitor&rsquo;s booking to another day.</dd></div>
-            <div><dt>Team Leader, Assistant Leader, day lead</dt><dd>Assign and publish tasks, mark attendance and handle file requests. Team Leaders and Assistants can manage team members.</dd></div>
-          </dl>
+            <dl className="admissions-tool-guide">
+              <div><dt>Scan arrivals</dt><dd>Checks in visitors who booked, by QR or ticket number.</dd></div>
+              <div><dt>Walk-ins</dt><dd>Registers visitors who arrive without a booking.</dd></div>
+              <div><dt>Desk control</dt><dd>Edits visit details, moves visitors between rooms and sees every room. Includes scanning.</dd></div>
+              <div><dt>A room (Room 007, Room OOB…)</dt><dd>Sees that room&rsquo;s visitors and prepares their files.</dd></div>
+              <div><dt>Everyone on a task</dt><dd>Taps &ldquo;I&rsquo;m here&rdquo; and can move a visitor&rsquo;s booking to another day.</dd></div>
+              <div><dt>Team Leader, Assistant Leader, day lead</dt><dd>Assign and publish tasks, mark attendance and handle file requests. Team Leaders and Assistants can manage team members.</dd></div>
+            </dl>
           </details>
         </div>
       </div>

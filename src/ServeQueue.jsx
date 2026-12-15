@@ -229,14 +229,14 @@ function Serve({ queue, services, submit, live }) {
         <span className={queue.paused ? 'pill is-warn' : 'pill'}>{status}</span>
       </div>
       <div className="serve-header-actions">
-        <button type="button" className="button secondary" disabled={Boolean(busy) || Boolean(current && !queue.paused)} onClick={async () => {
+        <button type="button" className="button secondary" disabled={Boolean(busy) || Boolean(current && !queue.paused)} aria-describedby={current && !queue.paused ? 'serve-lock-note' : undefined} onClick={async () => {
           setBusy('break'); await submit(base + '/break', 'POST', { paused: !queue.paused }); setBusy('');
         }}>{queue.paused ? <><Play size={16} aria-hidden="true" /> Resume work</> : <><Coffee size={16} aria-hidden="true" /> Take break</>}</button>
-        <button type="button" className="button secondary" disabled={Boolean(busy) || Boolean(current)} title={current ? 'Finish your current student first' : undefined}
+        <button type="button" className="button secondary" disabled={Boolean(busy) || Boolean(current)} aria-describedby={current && !queue.paused ? 'serve-lock-note' : undefined}
           onClick={async () => { setBusy('switch'); await submit(base + '/duty', 'POST', { active: false }); setBusy(''); }}>
           <ArrowLeftRight size={16} aria-hidden="true" /> Switch service
         </button>
-        {current && !queue.paused && <p className="muted serve-lock-note">Finish your current student to take a break or switch service.</p>}
+        {current && !queue.paused && <p id="serve-lock-note" className="muted serve-lock-note">Finish your current student to take a break or switch service.</p>}
       </div>
     </header>
 
