@@ -17,6 +17,8 @@
     gap: 20px;
     min-width: 0;
   }
+  /* Embedded staff pages (Live operations) already sit inside admissions-main's padding. */
+  .admissions-main > .admin-content { padding: 0; }
   .admissions-sidebar {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));

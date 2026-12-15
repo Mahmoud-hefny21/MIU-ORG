@@ -209,7 +209,8 @@ export function MobileOverflowMenu({ items, title = 'Menu' }) {
   </>;
 }
 
-export function DashboardHeading({ title, icon: Icon, subtitle = '', children, level = 1 }) {
+// compact: a short title bar for inner work pages; overview pages keep the campus banner.
+export function DashboardHeading({ title, icon: Icon, subtitle = '', children, level = 1, compact = false }) {
   if (level === 2) {
     return <header className="admissions-heading">
       {Icon && <span className="icon-box" aria-hidden="true"><Icon size={22} /></span>}
@@ -217,8 +218,8 @@ export function DashboardHeading({ title, icon: Icon, subtitle = '', children, l
     </header>;
   }
   return (
-    <header className="panel service-hub-head">
-      <CampusPhoto caption={false} />
+    <header className={'panel service-hub-head' + (compact ? ' is-compact' : '')}>
+      {!compact && <CampusPhoto caption={false} />}
       <div className="service-hub-body">
         <div className="service-hub-title">
           {Icon && <span className="icon-box" aria-hidden="true"><Icon size={22} /></span>}
@@ -228,10 +229,10 @@ export function DashboardHeading({ title, icon: Icon, subtitle = '', children, l
             {children}
           </div>
         </div>
-        <div className="hero-meta service-hub-meta">
+        {!compact && <div className="hero-meta service-hub-meta">
           <span className="hero-meta-item"><Clock3 size={14} /> 8:30 AM – 3:00 PM · Egypt time</span>
           <span className="hero-meta-item"><MapPin size={14} /> Misr International University</span>
-        </div>
+        </div>}
       </div>
     </header>
   );

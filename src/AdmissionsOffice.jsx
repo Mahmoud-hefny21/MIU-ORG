@@ -43,6 +43,7 @@ export default function AdmissionsOffice({ user }) {
     title={meta.title}
     subtitle={meta.subtitle}
     icon={meta.icon}
+    compact={view !== 'home'}
     nav={<AdmissionsNavigation pages={pages} view={view} select={navigate} extraLink={adminLink} />}
   >{({ data, submit, busy, reload }) => <>
     {view === 'home' && <AdmissionsDashboard overview={data} onNavigate={navigate} />}

@@ -104,7 +104,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
 
   return <section className={embedded ? 'admin-content' : 'workspace operator-layout service-detail-page'}>
     {(!embedded || view !== 'admissions') && (
-      <DashboardHeading title={title} subtitle={subtitles[view]} icon={Icon} level={1}>
+      <DashboardHeading title={title} subtitle={subtitles[view]} icon={Icon} level={1} compact>
         {data && <p className="muted">{date(data.day)} · Egypt time</p>}
       </DashboardHeading>
     )}

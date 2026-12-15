@@ -89,6 +89,7 @@ function Accounts() {
       title="Accounts & Roles"
       subtitle="Create accounts, manage university staff permissions, and reset applicant passwords."
       icon={UsersRound}
+      compact
     />
     <ErrorNote message={error || notice} />
     {!data && !error && <LoadingScreen label="Loading your page…" />}
@@ -395,6 +396,7 @@ function Reports() {
       title="Excel Reports"
       subtitle="Export styled MIU reservation workbooks across all services, rooms, and custom date periods."
       icon={FileSpreadsheet}
+      compact
     />
     <ReportExport
       endpoint="/admin/reservations.xlsx"

@@ -76,6 +76,7 @@ export default function AdmissionsTeam({ user }) {
     title={data => meta(data).title}
     subtitle={data => meta(data).subtitle}
     icon={data => meta(data).icon}
+    compact={view !== 'home'}
     nav={data => <AdmissionsNavigation
       pages={pagesOf(data)} view={viewOf(data)} select={navigate} team menuLinks={menuLinks} />}
   >{({ data, submit, busy, reload }) => { const view = viewOf(data); return <>

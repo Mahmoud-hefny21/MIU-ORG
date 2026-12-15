@@ -1989,6 +1989,8 @@
     display: flex;
     align-items: center;
   }
+  .service-hub-head.is-compact { min-height: 0; padding: 16px 22px; }
+  .service-hub-head.is-compact .service-hub-title h1 { font-size: clamp(1.2rem, 2.2vw, 1.5rem); }
   .service-hub-body {
     width: 100%;
     display: grid;

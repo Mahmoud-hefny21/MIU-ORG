@@ -26,6 +26,7 @@ export function AdminControls() {
       title="System Controls"
       subtitle="Pause or resume new online bookings and campus walk-ins without interrupting active queues."
       icon={Settings}
+      compact
     />
     <ErrorNote message={error || notice} />
     {!data && !error && <LoadingScreen label="Loading your page…" />}
@@ -75,6 +76,7 @@ export function AdminBookings() {
       title="Bookings"
       subtitle="Search reservations and walk-ins across dates, rooms, and statuses, and inspect full visit timelines."
       icon={CalendarDays}
+      compact
     />
     <form className="panel stack admin-card" onSubmit={event => {
       event.preventDefault();

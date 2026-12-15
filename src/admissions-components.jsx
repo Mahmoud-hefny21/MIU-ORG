@@ -177,7 +177,7 @@ export function MembershipEditor({ data, members, oversight, submit, busy }) {
   </Section>;
 }
 
-export function AdmissionsWorkspace({ title, subtitle = '', icon = Users, nav = null, children }) {
+export function AdmissionsWorkspace({ title, subtitle = '', icon = Users, nav = null, compact = false, children }) {
   const { data, error, reload } = useData('/admissions', 10000);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -203,7 +203,7 @@ export function AdmissionsWorkspace({ title, subtitle = '', icon = Users, nav = 
   return <div className={renderedNav ? 'admissions-shell' : 'workspace admissions-workspace service-detail-page'}>
     {renderedNav}
     <div className="admissions-main service-detail-page">
-      <DashboardHeading title={resolvedTitle} subtitle={resolvedSubtitle} icon={resolvedIcon} />
+      <DashboardHeading title={resolvedTitle} subtitle={resolvedSubtitle} icon={resolvedIcon} compact={compact} />
       <ErrorNote message={problem} />
       {error && <div className="stack admissions-connection">
         <ErrorNote message={error} />
