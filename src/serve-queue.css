@@ -45,7 +45,6 @@
   }
   .serve-header-info, .serve-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .serve-header-actions { justify-content: flex-end; }
-  .serve-lock-note { flex-basis: 100%; margin: 0; font-size: .8rem; text-align: right; }
   .serve-chip {
     display: inline-flex;
     align-items: center;
@@ -56,21 +55,6 @@
     font-weight: 720;
     background: var(--card);
   }
-  .serve-summary {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin: 0;
-  }
-  .serve-summary div {
-    padding: 10px 14px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--card);
-  }
-  .serve-summary dt { color: var(--muted); font-size: .78rem; font-weight: 700; }
-  .serve-summary dd { margin: 2px 0 0; font-size: 1.2rem; font-weight: 860; font-variant-numeric: tabular-nums; }
-
   .serve-main {
     display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
@@ -106,7 +90,7 @@
     overflow-wrap: anywhere;
   }
   .serve-ticket small { color: var(--muted); }
-  .serve-student-details { display: grid; gap: 0; margin: 0; }
+  .serve-student-details { align-content: start; display: grid; gap: 0; margin: 0; }
   .serve-student-details div {
     display: flex;
     align-items: baseline;
@@ -126,6 +110,7 @@
   .serve-action { justify-content: center; min-height: 48px; }
   .serve-primary { min-height: 58px; font-size: 1.08rem; }
   .serve-control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .serve-controls details .serve-control-grid { padding-top: 10px; }
   .serve-danger { color: var(--status-danger-text); border-color: var(--status-danger-border); }
   .serve-danger.is-confirming { background: var(--status-danger-bg); }
   .serve-control-links { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
@@ -181,7 +166,6 @@
   }
   @media (max-width: 640px) {
     .serve-current-body { grid-template-columns: 1fr; }
-    .serve-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .serve-control-links { grid-template-columns: 1fr; }
   }
   @media (max-width: 580px) {

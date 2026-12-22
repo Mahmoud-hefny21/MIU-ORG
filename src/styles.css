@@ -444,6 +444,9 @@
   details[open] > summary::after {
     transform: rotate(180deg);
   }
+  .service-hub-title:not(:has(.intro, .muted)) { align-items: center; }
+  /* A closed panel keeps no empty row under its title. */
+  details.stack:not([open]) { gap: 0; }
   details[open] > summary {
     padding-bottom: 10px;
     border-bottom: 1px solid var(--line);
@@ -1410,6 +1413,7 @@
 
   /* ── Customer Home & Services ────────────────────────────────────── */
   .customer-home { max-width: none; width: 100%; }
+  .customer-home .next-service + .help-card { margin-top: 24px; }
   /* ── Unified Site-Wide Hero Surface (Home, Services, Dashboards, Profile) */
   .customer-banner,
   .service-hub-head,

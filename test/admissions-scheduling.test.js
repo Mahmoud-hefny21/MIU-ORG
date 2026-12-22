@@ -49,6 +49,11 @@ test('drafts, schedule revisions, I\'m here attendance, leader marking obey dail
   save(1, true);
   assert.equal(save(2, true).revision, 2);
   assert.throws(() => save(1, true), { status: 409 });
+  // The next day, only people who run the team get the last distribution to repeat.
+  const nextDay = '2026-07-13';
+  assert.deepEqual(schedulingOverview(state, leader.user, clock, nextDay).lastPublished, [{ ...scope, day, published: assignments }]);
+  assert.deepEqual(schedulingOverview(state, usher.user, clock, nextDay).lastPublished, []);
+  assert.deepEqual(schedulingOverview(state, leader.user, clock).lastPublished, []);
   // Publishing assigns the task but does not count as attendance.
   assert.equal(schedulingOverview(state, usher.user, clock).attendance.length, 0);
   assert.deepEqual([...operationalCapabilities(state, usher.user, day)], ['scan', 'walk_in', 'desk']);

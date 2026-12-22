@@ -8,7 +8,7 @@ export function forwardApi(req, res, upstream, secret) {
   }
   target.pathname = incoming.pathname;
   target.search = incoming.search;
-  const headers = Object.fromEntries(['accept', 'content-type', 'content-length', 'cookie', 'origin']
+  const headers = Object.fromEntries(['accept', 'authorization', 'content-type', 'content-length', 'cookie', 'origin']
     .filter(name => req.headers[name] !== undefined).map(name => [name, req.headers[name]]));
   if (secret) headers['x-queue-proxy-key'] = secret;
   headers['x-queue-client-ip'] = req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress;

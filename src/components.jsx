@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, RefreshCw, RotateCcw, SearchX, WifiOff, X } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CheckCircle2, ClipboardCheck, Clock3, CreditCard, Download, GraduationCap, Landmark, MapPin, Menu, RefreshCw, RotateCcw, SearchX, WifiOff, X } from 'lucide-react';
 import { api, downloadExcel } from './api.js';
 import { subscribeSavedToasts } from './toast.js';
 
-export const serviceNames = { registrar: 'Registrar', finance: 'Tuition Payment', advising: 'Academic Advising' };
-export const serviceIcons = { registrar: Landmark, finance: CreditCard, advising: GraduationCap };
+export const serviceNames = { registrar: 'Registrar', finance: 'Tuition Payment', advising: 'Academic Advising', placement: 'Placement Test' };
+export const serviceIcons = { registrar: Landmark, finance: CreditCard, advising: GraduationCap, placement: ClipboardCheck };
 
 export function useData(path, refreshMs = 0) {
   const [state, setState] = useState({ path, data: null, error: '' });

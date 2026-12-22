@@ -15,6 +15,22 @@ Open http://localhost:5173. The development command builds the frontend and serv
 
 `npm start` uses the same local command and address.
 
+## Try the admission portal demo
+
+    npm run demo:portal
+
+Open http://127.0.0.1:5181. A pretend admission portal books placement tests and opens the site with the applicant signed in. It uses in-memory data and does not read `.env`.
+
+The real portal connects with `ADMISSION_PORTAL_KEY`, sent as `Authorization: Bearer <key>` with JSON bodies:
+
+| Call | Body |
+| --- | --- |
+| `PUT /api/portal/bookings/:bookingNumber` | `status` (`confirmed` or `cancelled`), `applicantNumber`, `name`, `faculty`, `testType`, `date` (YYYY-MM-DD), `time` (HH:MM, Cairo), `room` |
+| `PUT /api/portal/applicants/:applicantNumber/decision` | `decision`: `pending`, `documents_pending` (accepted, documents not submitted yet), `accepted` (visits open) or `rejected` |
+| `POST /api/portal/sign-in-links` | `bookingNumber`, and `page`: `ticket` (default) for "View your test QR" or `visit` for "Book your visit now" after acceptance. Returns a `url` that works once, for two minutes |
+
+Set `PUBLIC_URL` to the public site address, because sign-in links use it. These field names are provisional until MIU documents its portal.
+
 ## Use local MySQL
 
 Create a dedicated empty MySQL database and account, copy `.env.example` to `.env` if it is missing, set `APP_MODE=local` and set `MYSQL_URL` (for example `mysql://queue_user:PASSWORD@127.0.0.1:3306/miu_smart_queue`, with URL-encoded credentials). The server initializes its schema on startup. For a remote TLS-enabled Azure Database for MySQL instance, set `MYSQL_SSL_CA` to the path of its trusted CA certificate. Set `APP_ORIGINS` to your exact browser origin and use `COOKIE_SECURE=true` with HTTPS.

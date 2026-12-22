@@ -360,6 +360,11 @@ export function schedulingOverview(state, user, clock, day = clock.day) {
     }),
     schedules: (data.schedules ?? []).filter(schedule => schedule.day === day && (visible(schedule) || reportable(schedule)) && (run(schedule) || schedule.published))
       .map(schedule => run(schedule) ? schedule : { ...schedule, draft: null }),
+    // The latest earlier distribution per team, so a leader can repeat it in one tap.
+    lastPublished: Object.values(Object.fromEntries((data.schedules ?? [])
+      .filter(schedule => schedule.published?.length && schedule.day < day && run(schedule))
+      .sort((a, b) => a.day.localeCompare(b.day))
+      .map(({ teamId, seasonId, day: publishedDay, published }) => [teamId + ':' + seasonId, { teamId, seasonId, day: publishedDay, published }]))),
     expected: data.teams.flatMap(team => data.seasons.filter(season => day >= season.start && day <= season.end && visible({ teamId: team.id, seasonId: season.id }))
       .map(season => ({ teamId: team.id, seasonId: season.id, memberIds: expectedMembers(data, team.id, season.id, day)
         .filter(id => run({ teamId: team.id, seasonId: season.id }) || own.some(member => member.id === id)) }))),

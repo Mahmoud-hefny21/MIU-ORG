@@ -18,6 +18,8 @@ export function customerProfile(state, user) {
     major: saved.major ?? '',
     education: Object.hasOwn(rooms, saved.education ?? '') ? saved.education : '',
     idFromLogin: Boolean(login),
+    // New applicants have no MIU ID yet.
+    idRequired: !state.portalApplicants?.[user.id],
     saved: Boolean(state.profiles?.[user.id]),
   };
 }

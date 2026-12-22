@@ -10,8 +10,8 @@ export default function VisitFields({ visit = {}, onChange, required = false }) 
   const bind = key => onChange
     ? { value: visit[key] ?? '', onChange: event => onChange(key, event.target.value) }
     : { defaultValue: key === 'studentId' ? formatMiuId(visit[key]) : visit[key] ?? '' };
-  return <div className="admissions-fields">
-    {Object.entries(visitFields).map(([key, [label, max]]) => <label key={key}>{label}
+  const fields = keys => <div className="admissions-fields">
+    {keys.map(key => [key, visitFields[key]]).map(([key, [label, max]]) => <label key={key}>{label}
       {key === 'faculty'
         ? <FacultySelect staff {...(onChange ? { value: visit.faculty ?? '', onChange: value => onChange('faculty', value) } : { defaultValue: visit.faculty ?? '' })} />
         : <input name={key} maxLength={max} {...bind(key)}
@@ -20,4 +20,9 @@ export default function VisitFields({ visit = {}, onChange, required = false }) 
           required={required && ['firstName', 'purpose'].includes(key)} />}
     </label>)}
   </div>;
+  if (!required) return fields(Object.keys(visitFields));
+  return <>
+    {fields(['firstName', 'purpose', 'studentId'])}
+    <details><summary>More details (optional)</summary>{fields(['secondName', 'faculty', 'major'])}</details>
+  </>;
 }

@@ -367,8 +367,8 @@
   }
 
   /* ── Forms, Fields & Collapsible Panels ──────────────────────────── */
-  .admissions-shell label:not(.admissions-checkbox):not(.admissions-weekday-chip):not(.admissions-task-tool),
-  .admissions-workspace label:not(.admissions-checkbox):not(.admissions-weekday-chip):not(.admissions-task-tool) {
+  .admissions-shell label:not(.button):not(.admissions-checkbox):not(.admissions-weekday-chip):not(.admissions-task-tool),
+  .admissions-workspace label:not(.button):not(.admissions-checkbox):not(.admissions-weekday-chip):not(.admissions-task-tool) {
     display: grid;
     gap: 5px;
     font-size: .74rem;
@@ -707,7 +707,7 @@
   .admissions-directory-card {
     display: grid;
     gap: 6px;
-    padding: 14px 16px;
+    padding: 10px 14px;
     border-radius: 14px;
     border: 1px solid var(--line);
     background: var(--soft);
@@ -741,7 +741,8 @@
   /* ── Task Builder & Unified MIU Pass-Style Board Card ────────────── */
   .admissions-board-card {
     padding: 0;
-    overflow: hidden;
+    /* clip, not hidden: hidden stops the sticky Publish bar from sticking. */
+    overflow: clip;
     display: grid;
   }
   .admissions-board-head {
@@ -1102,8 +1103,10 @@
       text-align: center;
       transition: background-color var(--ease), color var(--ease);
     }
-    .admissions-team-navigation:has(.admissions-nav-item:nth-child(4)) {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+    .admissions-team-navigation {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
     }
     .admissions-sidebar .nav-mobile-overflow { display: none; }
     .admissions-sidebar .admissions-nav-full { display: none; }
@@ -1178,6 +1181,7 @@
     border-color: var(--status-warn-border);
     color: var(--status-warn-text);
   }
+  .admissions-step { margin: 8px 0 0; font-size: 1.05rem; }
   .admissions-myday {
     display: grid;
     gap: 10px;
@@ -1297,13 +1301,6 @@
     flex: 0 1 230px;
     min-width: 180px;
   }
-  .admissions-schedule-stats {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding-bottom: 4px;
-  }
 
   .admissions-board-head-right {
     display: flex;
@@ -1337,6 +1334,7 @@
     gap: 16px;
     align-items: start;
   }
+  .admissions-board-layout.is-complete { grid-template-columns: 1fr; }
   .admissions-roster-col {
     position: sticky;
     top: 80px;
@@ -1349,7 +1347,7 @@
   .admissions-roster-list {
     display: grid;
     gap: 6px;
-    max-height: 58vh;
+    max-height: min(58vh, calc(100vh - 360px));
     overflow-y: auto;
     padding-right: 2px;
   }
@@ -1360,6 +1358,7 @@
     align-items: start;
   }
   .admissions-role-head-copy {
+    flex: 1 1 0;
     display: grid;
     gap: 4px;
     min-width: 0;
@@ -1391,6 +1390,27 @@
   }
   .admissions-tool-guide dt { font-weight: 720; color: var(--ink); }
   .admissions-tool-guide dd { margin: 2px 0 0; color: var(--muted); }
+  .admissions-mark-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .admissions-mark-grid button {
+    display: grid;
+    align-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 7px 11px;
+    border: 1px solid var(--line-strong);
+    border-radius: 11px;
+    background: var(--card);
+    color: var(--ink);
+    font-size: .85rem;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .admissions-mark-grid button:hover { background: var(--soft); }
   .admissions-role-members {
     display: grid;
     gap: 6px;
@@ -1552,5 +1572,17 @@
     .admissions-schedule-bar { padding: 12px 14px; }
     .admissions-schedule-controls > label { flex: 1 1 100%; min-width: 0; }
     .admissions-quick-assign { max-width: 104px; }
+    .admissions-roster-list { max-height: none; }
+    .admissions-role-cards .admissions-empty-slot { display: none; }
+    .admissions-role-members .admissions-chip-meta { display: none; }
+    .admissions-role-members:has(.admissions-task-member) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Clear of the fixed bottom navigation, so Publish stays reachable. */
+    .admissions-shell .admissions-board-footer.is-sticky { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  }
+  @media (max-width: 580px) {
+    /* All four schedule tabs in one row. */
+    .admissions-team-navigation ~ .admissions-main .admissions-tabs { display: flex; gap: 2px; }
+    .admissions-team-navigation ~ .admissions-main .admissions-tabs button { flex: 1 0 auto; padding: 8px 7px; font-size: .76rem; }
+    .admissions-team-navigation ~ .admissions-main .admissions-tabs svg { display: none; }
   }
 }

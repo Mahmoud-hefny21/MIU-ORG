@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { tokenToCodeHex } from './qr.js';
 import { bookingDateRingCode, scheduleRingCode } from '../src/circle-schedule.js';
-import { canBookPhysical, defaultSettings, getService, rooms, services, serviceRoom, serviceRooms } from './service-catalog.js';
+import { canBookPhysical, defaultSettings, getService, rooms, serviceOpenTo, services, serviceRoom, serviceRooms } from './service-catalog.js';
 import { allocateQueueNumber } from './queue-numbering.js';
 import { requireCondition } from './validation.js';
 import { profileDetails, saveCustomerProfile } from './customer-profile.js';
@@ -100,16 +100,20 @@ export function bookingDays(clock) {
 
 export const arrivalHours = { start: '08:30', end: '15:00' };
 const qrClosingMinute = 18 * 60;
+// Visits close with the arrival hours; a placement test closes when it starts, whatever the hour.
+const closingMinute = ticket => minutes(ticket.test ? ticket.start : arrivalHours.end);
+const lateMessage = ticket => ticket.test ? 'This test has already started.' : 'Visiting hours have ended.';
 
 export function arrivalQrExpired(state, ticket, clock) {
   if (ticket.day !== clock.day) return ticket.day < clock.day;
+  if (ticket.test) return false;
   const closed = state.arrivalRoomClosures?.[ticket.service]?.[ticket.room];
   return clock.minute >= qrClosingMinute ||
     (closed?.day === clock.day && clock.minute >= closed.minute + 60);
 }
 
 export function arrivalRoomClosed(state, ticket, clock) {
-  return ticket.day === clock.day && clock.minute >= minutes(arrivalHours.end) &&
+  return !ticket.test && ticket.day === clock.day && clock.minute >= minutes(arrivalHours.end) &&
     activeStaffList(state, ticket.service, ticket.room, clock.day).length === 0;
 }
 
@@ -214,7 +218,7 @@ export function queueStatus(state, key, day, ticket, room = ticket?.room ?? null
 
 export function reserve(state, user, key, input, clock = cairoNow(), timestamp = Date.now()) {
   const service = getService(state, key);
-  requireCondition(service?.role === user.role, 'Service unavailable for this account.', 403);
+  requireCondition(service?.role === user.role && serviceOpenTo(state, user, key), 'Service unavailable for this account.', 403);
   requireCondition(typeof input.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(input.requestId), 'Invalid reservation request.');
   const booked = dayTickets(state, key, input.day);
   const existing = state.tickets.find(ticket => ticket.accountId === user.id && ticket.day === input.day &&
@@ -301,7 +305,22 @@ function findTicketByCode(state, rawCode, day = null) {
   return labelMatches.find(item => !inactiveTicket(item)) || labelMatches.at(-1);
 }
 
+// Tests are booked, moved and cancelled in the admission portal, so this site never changes them itself.
+export function requireLocalBooking(ticket) {
+  requireCondition(!ticket.test, 'Change or cancel this test in the admission portal.', 409);
+}
+
+// A new day or room gives the booking a new number and QR; the old QR stops working.
+export function renumberTicket(state, ticket, { day, room }) {
+  const number = allocateQueueNumber(state, ticket.service, getService(state, ticket.service), room, day);
+  replaceTicketQr(state, ticket);
+  (ticket.numberHistory ??= []).push({ room: ticket.room, number: ticket.number, label: ticket.label,
+    numberScope: ticket.numberScope, service: ticket.service, day: ticket.day });
+  Object.assign(ticket, number, { day, room });
+}
+
 export function rescheduleReservation(state, ticket, input, now) {
+  requireLocalBooking(ticket);
   requireCondition(ticket.status === 'booked' && ticket.day >= now.day, 'Only upcoming, unchecked-in reservations can be changed.', 409);
   requireCondition(ticket.day === input.originalDay && ticket.start === input.originalStart, 'This reservation changed. Look it up again.', 409);
   const day = bookingDays(now).find(item => item.day === input.day);
@@ -310,12 +329,8 @@ export function rescheduleReservation(state, ticket, input, now) {
   requireCondition(remainingDayCapacity(state, ticket.service, day), 'This day is no longer available.', 409);
   requireCondition(!ticket.accountId || !activeDayTickets(state, ticket.service, day.day).some(item =>
     item.id !== ticket.id && item.accountId === ticket.accountId), 'This visitor already has a reservation for this service on that date.', 409);
-  const number = allocateQueueNumber(state, ticket.service, getService(state, ticket.service), ticket.room, day.day);
-  replaceTicketQr(state, ticket);
-  (ticket.numberHistory ??= []).push({ room: ticket.room, number: ticket.number, label: ticket.label,
-    numberScope: ticket.numberScope, service: ticket.service, day: ticket.day });
-  Object.assign(ticket, number);
-  Object.assign(ticket, { day: day.day, ...arrivalHours });
+  renumberTicket(state, ticket, { day: day.day, room: ticket.room });
+  Object.assign(ticket, arrivalHours);
   return ticket;
 }
 
@@ -328,13 +343,14 @@ export function lookupTicket(state, token, clock = cairoNow(), accounts = [], { 
     requireCondition(!arrivalQrExpired(state, ticket, clock), 'This arrival QR pass has expired.', 409);
     if (isToday && ticket.status === 'booked') requireArrivalRoomOpen(state, ticket, clock);
   }
-  const isLate = isToday && clock.minute >= minutes(arrivalHours.end);
+  const isLate = isToday && clock.minute >= closingMinute(ticket);
   return {
     id: ticket.id,
     label: ticket.label,
     name: ticket.name,
     role: account?.role || services[ticket.service]?.role || null,
-    contact: account?.email || account?.username || null,
+    contact: ticket.test ? null : account?.email || account?.username || null,
+    test: ticket.test ?? null,
     service: ticket.service,
     serviceName: getService(state, ticket.service)?.name || ticket.service,
     day: ticket.day,
@@ -362,10 +378,10 @@ export function checkIn(state, token, note, clock = cairoNow(), { admitLate = fa
   requireCondition(ticket.status === 'booked', 'This ticket has already been checked in.', 409);
   requireCondition(!arrivalQrExpired(state, ticket, clock), 'This arrival QR pass has expired.', 409);
   requireArrivalRoomOpen(state, ticket, clock);
-  const isLate = clock.minute >= minutes(arrivalHours.end);
+  const isLate = clock.minute >= closingMinute(ticket);
   if (isLate && !admitLate) {
     throw Object.assign(
-      new Error('Visiting hours have ended. Choose Admit late arrival to add them to the live queue.'),
+      new Error(lateMessage(ticket) + ' Choose Admit late arrival to add them to the live queue.'),
       {
         status: 409,
         code: 'LATE_ARRIVAL',
@@ -496,6 +512,7 @@ export function walkIn(state, actor, key, input, clock, accountId = null) {
 export function transferQueueEntry(state, id, input, clock, actorId) {
   const ticket = state.tickets.find(item => item.id === id && item.day === clock.day);
   requireCondition(ticket && ['booked', 'checked_in', 'skipped'].includes(ticket.status), 'Only a waiting or reserved entry can transfer.', 409);
+  requireLocalBooking(ticket);
   const serviceKey = input.service ?? ticket.service;
   const service = getService(state, serviceKey);
   requireCondition(canBookPhysical(service), 'Destination service is unavailable.', 409);

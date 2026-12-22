@@ -7,7 +7,7 @@ export const fixtureDay = '2026-07-12';
 export const fixturePassword = 'fixture-only-admissions-password';
 export const fixtureClock = () => ({ day: fixtureDay, minute: 8 * 60 + 25 });
 
-export async function admissionsFixture(port = 0) {
+export async function admissionsFixture(port = 0, { clock = fixtureClock, env = {} } = {}) {
   let current = initialState();
   let pending = Promise.resolve();
   const store = {
@@ -41,7 +41,7 @@ export async function admissionsFixture(port = 0) {
     listener.listen(port, '127.0.0.1', () => resolve(listener));
   });
   const url = 'http://127.0.0.1:' + server.address().port;
-  const app = await createApp({ PORT: String(server.address().port), APP_ORIGINS: origin + ',' + url }, { store, accounts, clock: fixtureClock });
+  const app = await createApp({ PORT: String(server.address().port), APP_ORIGINS: origin + ',' + url, PUBLIC_URL: url, ...env }, { store, accounts, clock });
   server.on('request', app);
   function request(path, { cookie, body, method = body ? 'POST' : 'GET' } = {}) {
     return fetch(url + '/api' + path, {

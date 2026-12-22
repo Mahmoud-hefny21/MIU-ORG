@@ -82,6 +82,34 @@ export function createAuth({ pool, googleClientId: rawClientId, secure, accounts
       }
       return accountDetails(user);
     },
+    // The applicant's account for one admission portal applicant number, created on first use. It has no password:
+    // the portal signs the applicant in. The colon keeps the username apart from typed usernames and MIU IDs.
+    async portalAccount(applicantNumber, name) {
+      const username = 'portal:' + applicantNumber.toLowerCase();
+      const find = async () => pool
+        ? (await pool.execute('SELECT * FROM queue_accounts WHERE username = ?', [username]))[0][0]
+        : fixtureAccounts.find(item => item.username === username);
+      const existing = await find();
+      if (existing) return existing;
+      const user = { id: randomUUID(), username, email: null, display_name: name, role: 'applicant', password_hash: null };
+      if (!pool) {
+        fixtureAccounts.push(user);
+        return user;
+      }
+      try {
+        await pool.execute('INSERT INTO queue_accounts (id, username, display_name, role) VALUES (?, ?, ?, ?)',
+          [user.id, username, name, user.role]);
+      } catch (error) {
+        if (error.code !== 'ER_DUP_ENTRY') throw error;
+      }
+      return find();
+    },
+    async applicant(id) {
+      const rows = pool ? (await pool.execute('SELECT * FROM queue_accounts WHERE id = ?', [id]))[0]
+        : fixtureAccounts.filter(item => item.id === id);
+      requireCondition(rows[0]?.role === 'applicant', 'Applicant account not found.', 401);
+      return rows[0];
+    },
     async setUniversityRole(id, role) {
       requireCondition(universityRoles.includes(role) || role === 'disabled', 'Select a valid university role.');
       if (pool) {

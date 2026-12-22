@@ -4,6 +4,9 @@ import { facultyName } from '../src/miu-id.js';
 export const services = {
   registrar: { name: 'Registrar', role: 'applicant', prefix: 'R', description: 'Complete your registration and submit your documents.', location: 'Registrar Office' },
   finance: { name: 'Tuition Payment', role: 'applicant', prefix: 'F', description: 'Reserve a visit to the Finance Office for tuition payment.', location: 'Finance Office' },
+  placement: { name: 'Placement Test', role: 'applicant', prefix: 'T', mode: 'online', location: 'Placement Test Hall',
+    description: 'Your admission test booking, made in the admission portal.',
+    instructions: 'Arrive 30 minutes before your test. Bring your national ID or passport, and show your QR to the usher at the entrance.' },
   advising: { name: 'Academic Advising', role: 'student', prefix: 'A', description: 'Attend your advising visit with your parent or guardian.', location: 'Academic Advising' },
 };
 
@@ -22,6 +25,17 @@ export function serviceCatalog(state) {
 export function getService(state, id) {
   const catalog = serviceCatalog(state);
   return Object.hasOwn(catalog, id) ? catalog[id] : null;
+}
+
+// Test bookings come from the admission portal, never from this site.
+export const placementService = 'placement';
+
+// The placement test is never listed as a service: applicants reach it from their ticket. Applicants sent by the
+// admission portal get the other services once MIU accepts them.
+// Everyone else keeps their usual services.
+export function serviceOpenTo(state, user, id) {
+  const applicant = state.portalApplicants?.[user.id];
+  return id !== placementService && (!applicant || applicant.decision === 'accepted');
 }
 
 export function serviceRoom(service, input) {

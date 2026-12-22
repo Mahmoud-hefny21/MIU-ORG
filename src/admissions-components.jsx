@@ -48,9 +48,9 @@ export function useAdmissionsView(pages) {
   return [selection, navigate];
 }
 
-export function AdmissionsNavigation({ pages, view, select, extraLink = null, team = false, menuLinks = [] }) {
-  // The team workspace has at most four pages, so all of them stay in the bottom bar.
-  const primary = team ? new Set(pages.map(([id]) => id)) : admissionsPrimary;
+export function AdmissionsNavigation({ pages, view, select, extraLink = null, team = false, inMenu = [], menuLinks = [] }) {
+  // The team workspace has at most four pages, so they stay in the bottom bar unless listed in inMenu.
+  const primary = team ? new Set(pages.map(([id]) => id).filter(id => !inMenu.includes(id))) : admissionsPrimary;
   const overflowItems = [
     ...pages
       .filter(([id]) => !primary.has(id))

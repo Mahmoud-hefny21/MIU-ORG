@@ -8,7 +8,7 @@ import { getPush } from './integrations.js';
 import { BrandLogo, ErrorNote, ErrorScreen, LoadingScreen, MobileOverflowMenu, ToastViewport } from './components.jsx';
 import SiteFooter from './SiteFooter.jsx';
 import { AccountMenu } from './Profile.jsx';
-import { customerServicesLink, customerTicketsLink } from './Customer.jsx';
+import { customerServicesLink, customerTicketsLink, servicesOpen } from './Customer.jsx';
 import NotificationPrompt, { postponeNotifications, shouldOfferNotifications } from './NotificationPrompt.jsx';
 import { homeFor, Page, readRoute } from './routes.jsx';
 
@@ -177,7 +177,7 @@ function App() {
       {ready && hasCustomerNav && (route.area !== 'admissions' || !user.admissions) && <nav className="customer-nav" aria-label="Smart Queue">
         <a href="/home" aria-current={route.area === 'home' ? 'page' : undefined}><Home size={19} /> Home</a>
         <a href="/tickets" aria-current={route.area === 'tickets' ? 'page' : undefined}><Ticket size={19} /> Tickets</a>
-        <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>
+        {servicesOpen(user) && <a href="/services" aria-current={route.area === 'services' ? 'page' : undefined}><LayoutGrid size={19} /> Services</a>}
         {user.admissions && (
           <a href="/admissions" aria-current={route.area === 'admissions' ? 'page' : undefined}><UsersRound size={19} /> Team</a>
         )}

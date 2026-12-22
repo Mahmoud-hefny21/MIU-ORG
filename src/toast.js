@@ -24,6 +24,7 @@ export function subscribeSavedToasts(listener) {
 const silentWritePaths = [
   '/session/login',
   '/session/logout',
+  '/session/portal',
   '/session/register',
   '/session/verify',
   '/operations/lookup',

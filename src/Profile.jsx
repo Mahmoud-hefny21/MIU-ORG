@@ -5,10 +5,11 @@ import { CampusPhoto, ErrorNote, useData, useMenuDialog } from './components.jsx
 import { roleLabels } from './role-labels.js';
 import { api } from './api.js';
 import CustomerDetailsFields from './CustomerDetails.jsx';
+import { servicesOpen } from './Customer.jsx';
 
-const customerLinks = [
+const customerLinks = user => [
   { href: '/tickets', label: 'My tickets', Icon: Ticket },
-  { href: '/services', label: 'Browse services', Icon: LayoutGrid },
+  ...(servicesOpen(user) ? [{ href: '/services', label: 'Browse services', Icon: LayoutGrid }] : []),
   { href: '/help', label: 'Smart Queue help', Icon: Headphones },
 ];
 
@@ -143,7 +144,7 @@ export function AccountMenu({ user, logout, enablePush }) {
               <a className="mobile-menu-row" href="/profile" onClick={() => setOpen(false)}>
                 <span className="mobile-menu-icon"><UserRound size={18} /></span><span>My Profile</span>
               </a>
-              {customerLinks.map(({ href, label, Icon }) => (
+              {customerLinks(user).map(({ href, label, Icon }) => (
                 <a key={href} className="mobile-menu-row" href={href} onClick={() => setOpen(false)}>
                   <span className="mobile-menu-icon"><Icon size={18} /></span><span>{label}</span>
                 </a>
@@ -164,7 +165,7 @@ export function AccountMenu({ user, logout, enablePush }) {
   </>;
 }
 
-function MyDetails({ needsId }) {
+function MyDetails() {
   const { data, error, reload } = useData('/profile/details');
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -187,7 +188,7 @@ function MyDetails({ needsId }) {
       <small className="muted">Used to fill in your bookings.</small>
     </div>
     <ErrorNote message={error || notice} />
-    {profile ? <CustomerDetailsFields profile={profile} needsId={needsId} onChange={setDraft} /> : !error && <p className="muted">Loading…</p>}
+    {profile ? <CustomerDetailsFields profile={profile} needsId={profile.idRequired} onChange={setDraft} /> : !error && <p className="muted">Loading…</p>}
     {profile && <button className="button primary" disabled={busy || !draft}>{busy ? 'Saving…' : 'Save details'}</button>}
   </form>;
 }
@@ -216,9 +217,9 @@ export function Profile({ user, campusImage }) {
       <div><dt>Upcoming</dt><dd>{upcoming ?? '—'}</dd></div>
       <div><dt>Completed</dt><dd>{completed ?? '—'}</dd></div>
     </dl>
-    <MyDetails needsId />
+    <MyDetails />
     <nav className="account-actions" aria-label="Profile shortcuts">
-      {customerLinks.map(link => <AccountLink key={link.href} {...link} />)}
+      {customerLinks(user).map(link => <AccountLink key={link.href} {...link} />)}
     </nav>
   </div>;
 }

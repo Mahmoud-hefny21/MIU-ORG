@@ -8,7 +8,7 @@ function EventForm({ event, scope, members, submit, busy, onCreated }) {
   function update(memberId, task) {
     setParticipants(previous => [...previous.filter(item => item.memberId !== memberId), ...(task === null ? [] : [{ memberId, task }])]);
   }
-  return <form className="panel stack" onSubmit={async click => {
+  return <form className="stack" onSubmit={async click => {
     click.preventDefault();
     const fields = Object.fromEntries(new FormData(click.currentTarget));
     const saved = await submit('/admissions/events', { ...scope, ...fields, id: event?.id, revision: event?.revision ?? 0,
@@ -76,10 +76,10 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
   if (!communication) return <LoadingScreen compact />;
   return <>
     {communication.notices.length > 0 && <Section title="Updates">
-      <div className="admissions-actions">
-        <button className="button secondary" disabled={busy || communication.notices.every(item => item.read)}
+      {communication.notices.some(item => !item.read) && <div className="admissions-actions">
+        <button className="button secondary" disabled={busy}
           onClick={() => save('/admissions/notices/read', {})}>Mark all read</button>
-      </div>
+      </div>}
       <div className="admissions-cards">
         {communication.notices.map(notice => <article className={'panel stack' + (notice.read ? '' : ' admissions-notice-unread')} key={notice.id}>
           <div className="admissions-card-head">
@@ -91,7 +91,7 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
         </article>)}
       </div>
     </Section>}
-    {scope && <div className="panel admissions-toolbar">
+    {scopes.length > 1 && <div className="panel admissions-toolbar">
       <div className="admissions-toolbar-left">
         <label>Team and season<select value={scope.teamId + ':' + scope.seasonId} onChange={event => {
           setScopeKey(event.target.value); setEventId('');
@@ -118,30 +118,31 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
         </article>)}
       </div>}
       {scope && <div className="stack">
-        <div className="panel admissions-toolbar">
+        {events.length > 0 && <div className="panel admissions-toolbar">
           <div className="admissions-toolbar-left">
             <label>Event<select value={eventId} onChange={event => setEventId(event.target.value)}>
               <option value="">New event</option>{events.map(event => <option key={event.id} value={event.id}>{event.name}</option>)}
             </select></label>
           </div>
-        </div>
-        <EventForm key={(chosen?.id || scope.teamId + scope.seasonId) + ':' + chosen?.revision}
-          event={chosen} scope={scope} members={members} submit={save} busy={busy} onCreated={setEventId} />
+        </div>}
+        <details className="panel stack">
+          <summary>{chosen ? 'Edit ' + chosen.name : 'New event'}</summary>
+          <EventForm key={(chosen?.id || scope.teamId + scope.seasonId) + ':' + chosen?.revision}
+            event={chosen} scope={scope} members={members} submit={save} busy={busy} onCreated={setEventId} />
+        </details>
         {chosen?.published && <EventAttendance event={chosen} members={members} submit={save} busy={busy} />}
       </div>}
     </Section>
     {communication.canPost && <Section title="Announcements">
       <div className="admissions-grid-2">
-        <form className="panel admissions-card" onSubmit={async event => {
+        <details className="panel stack">
+          <summary>New announcement {oversight ? 'to leaders & assistants' : 'to your team'}</summary>
+        <form className="stack" onSubmit={async event => {
           event.preventDefault();
           const form = event.currentTarget;
           const { all, ...fields } = Object.fromEntries(new FormData(form));
           if (await save('/admissions/announcements', { ...fields, ...(!all && scope) })) form.reset();
         }}>
-          <div className="admissions-card-head">
-            <h3>New announcement</h3>
-            <span className="pill">{oversight ? 'Leaders & Assistants' : 'Selected team'}</span>
-          </div>
           {oversight && scope && <label className="admissions-checkbox"><input type="checkbox" name="all" defaultChecked /> Send to leaders in each team’s latest season</label>}
           <label>Title<input name="title" maxLength={100} required /></label>
           <label>Message<textarea name="message" maxLength={1500} required /></label>
@@ -149,6 +150,7 @@ export default function AdmissionsCommunications({ data, submit, busy, oversight
             <button className="button primary" disabled={busy}>Publish announcement</button>
           </div>
         </form>
+        </details>
         <div className="stack">
           {communication.announcements.length === 0 && <div className="panel admissions-card"><p className="muted">No announcements published yet.</p></div>}
           {communication.announcements.map(item => <article className="panel admissions-card" key={item.id}>

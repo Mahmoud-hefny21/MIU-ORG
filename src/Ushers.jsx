@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Building2, Camera, CameraOff, CheckCircle2, CalendarDays, FileText, MapPin, ScanLine, Search, Ticket, Upload, UserRound } from 'lucide-react';
-import { api, date } from './api.js';
+import { api, date, time } from './api.js';
 import { decodeMiuCircleCode } from './circle-decoder.js';
 import { ErrorNote, Section } from './components.jsx';
 import { formatMiuId } from './miu-id.js';
@@ -243,6 +243,29 @@ export function Arrival({ submit, services = [] }) {
       if (canDirectCheckIn && !lateCandidate) verifyCheckIn();
       else if (!preview) inspectCode(code);
     }}>
+      {(!preview || blockedReason || cameraOpen) && <div className="scanner-toolbar">
+        <button
+          type="button"
+          className="button primary"
+          disabled={busy || scanning}
+          onClick={cameraOpen ? stopCamera : startCamera}
+        >
+          {cameraOpen ? <><CameraOff size={18} /> Stop camera</> : <><Camera size={18} /> Scan QR</>}
+        </button>
+        <label className="button secondary scan-upload-btn">
+          <Upload size={17} /> Upload QR photo
+          <input type="file" accept="image/*" capture="environment" onChange={scanPhoto} disabled={busy} />
+        </label>
+      </div>}
+
+      {cameraOpen && (
+        <div className="camera-stage" aria-label="Live QR camera scanner">
+          <video ref={videoRef} playsInline muted autoPlay />
+          <div className="camera-reticle" aria-hidden="true" />
+          <p className="camera-hint"><ScanLine size={15} /> Point camera at any MIU Smart Queue QR code</p>
+        </div>
+      )}
+
       <div className="code-lookup-row">
         <label>Ticket number or QR code
           <input name="code" placeholder="e.g. A001" value={code} onChange={event => {
@@ -260,33 +283,10 @@ export function Arrival({ submit, services = [] }) {
             setCode(event.target.value);
           }} required autoComplete="off" disabled={busy} />
         </label>
-        {!preview && <button type="submit" className="button primary code-lookup-btn" disabled={!code.trim() || lookingUp || busy || scanning}>
+        {!preview && <button type="submit" className="button secondary code-lookup-btn" disabled={!code.trim() || lookingUp || busy || scanning}>
           <Search size={16} /> {lookingUp ? 'Finding ticket…' : 'Find ticket'}
         </button>}
       </div>
-      <div className="scanner-toolbar">
-        <button
-          type="button"
-          className="button secondary"
-          disabled={busy || scanning}
-          onClick={cameraOpen ? stopCamera : startCamera}
-        >
-          {cameraOpen ? <><CameraOff size={18} /> Stop camera</> : <><Camera size={18} /> Scan QR</>}
-        </button>
-        <label className="button secondary scan-upload-btn">
-          <Upload size={17} /> Upload QR photo
-          <input type="file" accept="image/*" capture="environment" onChange={scanPhoto} disabled={busy} />
-        </label>
-      </div>
-
-      {cameraOpen && (
-        <div className="camera-stage" aria-label="Live QR camera scanner">
-          <video ref={videoRef} playsInline muted autoPlay />
-          <div className="camera-reticle" aria-hidden="true" />
-          <p className="camera-hint"><ScanLine size={15} /> Point camera at any MIU Smart Queue QR code</p>
-        </div>
-      )}
-
       <ErrorNote message={scanError} />
       {lookingUp && <p role="status">Reading ticket details…</p>}
 
@@ -297,7 +297,7 @@ export function Arrival({ submit, services = [] }) {
               <span className="scanned-ticket-label">{preview.label}</span>
               <strong>{preview.name}</strong>
               <span className="muted">
-                <UserRound size={14} /> {roleNames[preview.role] || 'MIU User'}{preview.contact ? ` · ${preview.contact}` : ''}
+                <UserRound size={14} /> {preview.test ? 'Placement test applicant' : roleNames[preview.role] || 'MIU User'}{preview.contact ? ` · ${preview.contact}` : ''}
               </span>
             </div>
             <span className="pill">{needsLateAdmission ? 'Late arrival' : statusLabels[preview.status] || preview.status}</span>
@@ -308,10 +308,15 @@ export function Arrival({ submit, services = [] }) {
               <div><dt>Faculty</dt><dd><Building2 size={14} aria-hidden="true" /> {[preview.visit.faculty, preview.visit.major].filter(Boolean).join(' · ')}</dd></div>
             )}
             <div><dt>Service</dt><dd>{preview.serviceName}</dd></div>
+            {preview.test && <>
+              <div><dt>Test</dt><dd>{preview.test.type}</dd></div>
+              <div><dt>Test time</dt><dd>{time(preview.start)}</dd></div>
+              <div><dt>Applicant no.</dt><dd>{preview.test.applicantNumber}</dd></div>
+            </>}
             <div><dt>Location</dt><dd><MapPin size={14} aria-hidden="true" /> {preview.room}</dd></div>
             <div><dt>Arrival day</dt><dd><CalendarDays size={14} aria-hidden="true" /> {date(preview.day)}</dd></div>
             {preview.education && <div><dt>System</dt><dd>{preview.education}</dd></div>}
-            {preview.visit?.purpose && <div className="is-full"><dt>Visit purpose</dt><dd><FileText size={14} aria-hidden="true" /> {preview.visit.purpose}</dd></div>}
+            {!preview.test && preview.visit?.purpose && <div className="is-full"><dt>Visit purpose</dt><dd><FileText size={14} aria-hidden="true" /> {preview.visit.purpose}</dd></div>}
             {preview.note && <div className="is-full"><dt>Notes</dt><dd>{preview.note}</dd></div>}
             {preview.fileRequirement && <div className="is-full"><dt>File preparation</dt><dd>{preview.fileRequirement}</dd></div>}
           </dl>
@@ -326,7 +331,7 @@ export function Arrival({ submit, services = [] }) {
       {!blockedReason && preview && <details>
         <summary>Edit visit details or add a note</summary>
         <VisitFields visit={visit} onChange={(field, value) => setVisit(current => ({ ...current, [field]: value }))} />
-        {preview?.status === 'booked' && <div className="admissions-fields">
+        {preview?.status === 'booked' && !preview.test && <div className="admissions-fields">
           <label>Change service or room<select value={routing.service} onChange={event => setRouting({ service: event.target.value, room: '' })}>
             <option value="">Keep booked service and room</option>
             {services.filter(service => !['online', 'unavailable'].includes(service.mode)).map(service =>
@@ -341,14 +346,14 @@ export function Arrival({ submit, services = [] }) {
       </details>}
 
       {canDirectCheckIn && !lateCandidate && (
-        <button className="button primary" disabled={busy || scanning || lookingUp}>
+        <button className="button primary usher-confirm" disabled={busy || scanning || lookingUp}>
           {busy ? 'Checking in…' : `Confirm check-in · ${preview.label}`}
         </button>
       )}
 
       {(needsLateAdmission || lateCandidate) && (
         <div className="late-arrival-box" role="alert">
-          <p className="muted">{lateCandidate?.message || 'Visiting hours have ended.'}</p>
+          <p className="muted">{lateCandidate?.message || (preview?.test ? 'This test has already started.' : 'Visiting hours have ended.')}</p>
           <div className="late-arrival-actions">
             <button type="button" className="button primary" disabled={busy} onClick={() => verifyCheckIn({ admitLate: true })}>
               {busy ? 'Admitting…' : 'Admit late arrival'}

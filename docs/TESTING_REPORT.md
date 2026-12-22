@@ -60,7 +60,7 @@ The review used the same fixture roles on Chrome before and after the update. Th
 | --- | --- |
 | 1. Leader assigns tasks | Search and date inputs took up most of the initial view. The roster now appears sooner, with date and member filters expandable. |
 | 2. Usher opens the day's work | Date controls and a duplicated navigation button came before the assignment. The assignment, attendance and authorized next action now share one card. |
-| 3. Outside usher checks in a visitor | Lookup and check-in competed with each other. The ticket number comes first, followed by confirmation for the matching ticket. QR and walk-in entry remain available. |
+| 3. Outside usher checks in a visitor | Lookup and check-in competed with each other. Scan QR comes first with ticket number entry below it, followed by confirmation for the matching ticket. Walk-in entry remains available. |
 | 4. Room usher prepares a file | The assigned room opens from the Usher home. Marking the file ready is the primary action, with preparation and file request available separately. |
 | 5. Service staff calls a ticket | Queue actions competed with shift controls and export fields. Call or completion is primary, with the Excel form available on expansion. |
 | 6. Office reviews daily activity | Rooms with no activity had the same prominence as active rooms. Active rooms appear first, and Assign tasks opens the selected date. |

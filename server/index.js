@@ -8,14 +8,15 @@ import { createAuth, publicUser } from './auth.js';
 import { mountAdmin } from './admin.js';
 import { mountAdmissions } from './admissions.js';
 import { linkedMemberships, verifiedStudentEmail } from './admissions-membership.js';
-import { getService, serviceCatalog, staffServiceByRole } from './service-catalog.js';
+import { getService, serviceCatalog, serviceOpenTo, staffServiceByRole } from './service-catalog.js';
 import { createPush } from './push.js';
 import { clientConfig, pushSettings } from './client-config.js';
 import { renderTicketQr } from './qr.js';
 import { canReleaseQueueNumber, canRestoreQueueNumber } from './queue-numbering.js';
 import { brandImageUrl } from './media.js';
 import { mountOperations } from './operations.js';
-import { arrivalHours, arrivalQrExpired, arrivalRoomClosed, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, reserve, rooms, setStaffDuty } from './queue.js';
+import { mountAdmissionPortal, redeemPortalLink } from './admission-portal.js';
+import { arrivalHours, arrivalQrExpired, arrivalRoomClosed, remainingDayCapacity, bookingDays, cairoNow, dayBookingState, queueStatus, requireCondition, requireLocalBooking, reserve, rooms, setStaffDuty } from './queue.js';
 import { customerProfile, saveCustomerProfile } from './customer-profile.js';
 import { formatMiuId, miuIdFromLogin } from '../src/miu-id.js';
 
@@ -25,9 +26,12 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   await auth.retireLegacyUshers();
   async function sessionView(user) {
     if (!user) return null;
-    const admissions = verifiedStudentEmail(user) && linkedMemberships(await store.read(), user).length > 0;
+    const linkable = verifiedStudentEmail(user) || user.role === 'applicant';
+    const state = linkable ? await store.read() : null;
+    const admissions = verifiedStudentEmail(user) && linkedMemberships(state, user).length > 0;
+    const decision = state?.portalApplicants?.[user.id]?.decision;
     const miuId = miuIdFromLogin(user)?.miuId;
-    return { ...publicUser(user), ...(miuId && { miuId }), ...(admissions && { admissions }) };
+    return { ...publicUser(user), ...(miuId && { miuId }), ...(admissions && { admissions }), ...(decision && { decision }) };
   }
   const push = createPush(pushSettings(env));
   async function deliverNotices(req, notices) {
@@ -64,6 +68,8 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   });
   api.use('/admissions/import/preview', express.json({ limit: '2mb' }));
   api.use(express.json({ limit: '16kb' }));
+  mountAdmissionPortal(api, { store, auth, queueClock, key: env.ADMISSION_PORTAL_KEY,
+    siteUrl: (env.PUBLIC_URL || origins[0]).trim().replace(/\/+$/, '') });
   api.use((req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method)) {
       requireCondition(origins.includes(req.get('origin')) && req.is('application/json'), 'Invalid request origin or content type.', 403);
@@ -91,6 +97,12 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     const user = await auth.google(req.body.credential);
     await auth.session(req, res, user);
     res.json({ user: await sessionView(user) });
+  });
+  // No sign-in limit: the link cannot be guessed, and many applicants share the campus network.
+  api.post('/session/portal', async (req, res) => {
+    const { accountId, path } = await redeemPortalLink(store, req.body.token);
+    await auth.session(req, res, await auth.applicant(accountId));
+    res.json({ path });
   });
   api.post('/session/logout', async (req, res) => {
     const user = await auth.read(req);
@@ -131,7 +143,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     return key;
   };
   const serializeTicket = (state, ticket) => {
-    const { token, id, service, label, day, start, end, room, status, checkedInAt, admittedLate, replacedAt, visit, note } = ticket;
+    const { token, id, service, label, day, start, end, room, status, checkedInAt, admittedLate, replacedAt, visit, note, test } = ticket;
     const now = queueClock();
     return {
       token, id, service, serviceName: getService(state, service)?.name, label, day, start, end, room, status,
@@ -143,15 +155,17 @@ export async function createApp(env = process.env, { store: injectedStore, accou
       ...(visit?.studentId && { studentId: formatMiuId(visit.studentId) }),
       ...(visit && { visit }),
       ...(note && { note }),
+      ...(test && { test: { ...test, instructions: getService(state, service)?.instructions } }),
       ...queueStatus(state, service, day, ticket, undefined, now),
     };
   };
 
-  const eligibleServices = (state, role) => Object.entries(serviceCatalog(state)).filter(([, service]) => service.role === role)
+  const eligibleServices = (state, role, user) => Object.entries(serviceCatalog(state))
+      .filter(([id, service]) => service.role === role && serviceOpenTo(state, user, id))
       .map(([id, { name, description, location, mode, onlineUrl, instructions, routing, role, prefix }]) =>
         ({ id, name, description, location, mode, onlineUrl, instructions, role, prefix, routed: Boolean(routing?.length) }));
   api.get('/services', async (req, res) => {
-    res.json(eligibleServices(await req.queueStore.read(), req.user.role));
+    res.json(eligibleServices(await req.queueStore.read(), req.user.role, req.user));
   });
   const closingMinute = Number(arrivalHours.end.slice(0, 2)) * 60 + Number(arrivalHours.end.slice(3));
   const serviceAvailability = (state, key, user) => {
@@ -184,7 +198,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   api.get('/admin/customer-services/:role{/:service}', requireRole('admin'), async (req, res) => {
     const role = customerWorkspaceRole(req);
     const state = await req.queueStore.read();
-    if (!req.params.service) return res.json(eligibleServices(state, role));
+    if (!req.params.service) return res.json(eligibleServices(state, role, req.user));
     res.json(serviceAvailability(state, workspaceServiceKey(req, state, role), req.user));
   });
   api.post('/admin/customer-services/:role/:service/reservations', requireRole('admin'), async (req, res) => {
@@ -206,7 +220,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
   api.get('/services/:service', async (req, res) => {
     const state = await req.queueStore.read();
     const key = serviceKey(req, state);
-    requireCondition(getService(state, key).role === req.user.role, 'Service unavailable for this account.', 403);
+    requireCondition(getService(state, key).role === req.user.role && serviceOpenTo(state, req.user, key), 'Service unavailable for this account.', 403);
     res.json(serviceAvailability(state, key, req.user));
   });
   api.post('/services/:service/reservations', async (req, res) => {
@@ -227,6 +241,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     await req.queueStore.change(state => {
       const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
       requireCondition(ticket, 'Ticket not found.', 404);
+      requireLocalBooking(ticket);
       if (ticket.status === 'cancelled') return;
       requireCondition(ticket.status === 'booked' && ticket.day >= queueClock().day, 'Only upcoming reservations can be cancelled before check-in.', 409);
       requireCondition(ticket.day === req.body.day && ticket.start === req.body.start, 'Your reservation changed. Review the updated date and try again.', 409);
@@ -240,6 +255,7 @@ export async function createApp(env = process.env, { store: injectedStore, accou
     await req.queueStore.change(state => {
       const ticket = state.tickets.find(item => item.id === req.params.id && item.accountId === req.user.id);
       requireCondition(ticket, 'Ticket not found.', 404);
+      requireLocalBooking(ticket);
       if (ticket.status === 'booked') return;
       const now = queueClock();
       requireCondition(ticket.status === 'cancelled' && ticket.day >= now.day, 'This reservation can no longer be restored.', 409);

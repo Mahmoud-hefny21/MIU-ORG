@@ -33,11 +33,20 @@ export default function Operations({ user, view, embedded = false, initialTool =
   const [notice, setNotice] = useState('');
   const [selectedTool, setSelectedTool] = useState(initialTool);
   const canConfigure = ['admin', 'admissions_office'].includes(user.role);
+  const pendingHandoffs = (data?.handoffs ?? []).filter(item => item.handoff !== 'ready').length;
+  const openFiles = (data?.fileRequests ?? []).filter(r => !['delivered', 'cancelled', 'not_found'].includes(r.status)).length;
+  const withCount = (label, count) => count ? `${label} (${count})` : label;
+  const toolsFirst = view === 'admissions' && !canConfigure;
+  // Ushers and leaders only see a tab when it has work in it.
+  const showHandoffs = !toolsFirst || !(data?.canCheckIn || data?.canWalkIn) || data?.handoffs?.length > 0;
+  const showFiles = toolsFirst || view === 'arrivals' ? data?.fileRequests?.length > 0 : true;
+  // An usher who scans gets walk-in right under the scanner, not as a separate tab.
+  const walkInUnderScan = toolsFirst && data?.canCheckIn && data?.canWalkIn;
   const tools = [
     ...(data?.canCheckIn ? [['check-in', 'Check-in']] : []),
-    ...(data?.canWalkIn ? [['walk-in', 'Walk-in']] : []),
-    ['handoffs', 'Handoffs'],
-    ...(view !== 'arrivals' || data?.fileRequests?.length ? [['files', 'File requests']] : []),
+    ...(data?.canWalkIn && !walkInUnderScan ? [['walk-in', 'Walk-in']] : []),
+    ...(showHandoffs ? [['handoffs', withCount('Handoffs', pendingHandoffs)]] : []),
+    ...(showFiles ? [['files', withCount('File requests', openFiles)]] : []),
     ...(view === 'admissions' && data?.queues.length ? [['queues', 'Queues']] : []),
   ];
   const defaultTool = view === 'admissions' && canConfigure && data?.queues.length ? 'queues' : tools[0][0];
@@ -68,9 +77,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
   const totalCompleted = visibleQueues.reduce((sum, q) => sum + (q.completed || 0), 0);
   const primaryServing = visibleQueues.find(q => q.nowServing)?.nowServing || '—';
   const totalHandoffs = data?.handoffs?.length ?? 0;
-  const readyHandoffs = (data?.handoffs ?? []).filter(h => h.handoff === 'ready').length;
-  const pendingHandoffs = totalHandoffs - readyHandoffs;
-  const openFiles = (data?.fileRequests ?? []).filter(r => !['delivered', 'cancelled', 'not_found'].includes(r.status)).length;
+  const readyHandoffs = totalHandoffs - pendingHandoffs;
 
   const kpis = view === 'queues' ? [
     { label: 'Now Serving', value: primaryServing, Icon: Activity, tone: 'is-blush' },
@@ -89,8 +96,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
     { label: 'Open File Requests', value: openFiles, Icon: FileText, tone: '' },
   ];
 
-  const toolsFirst = view === 'admissions' && !canConfigure;
-  const summary = data && !(view === 'queues' && user.role !== 'admin') && (
+  const summary = data && canConfigure && (
     <dl className="leader-kpi-grid" aria-label="Live operations summary">
       {kpis.map(({ label, value, Icon: KpiIcon, tone }) => (
         <div className={`panel leader-kpi-card ${tone}`} key={label}>
@@ -104,24 +110,25 @@ export default function Operations({ user, view, embedded = false, initialTool =
 
   return <section className={embedded ? 'admin-content' : 'workspace operator-layout service-detail-page'}>
     {(!embedded || view !== 'admissions') && (
-      <DashboardHeading title={title} subtitle={subtitles[view]} icon={Icon} level={1} compact>
+      <DashboardHeading title={title} subtitle={canConfigure ? subtitles[view] : ''} icon={Icon} level={1} compact>
         {data && <p className="muted">{date(data.day)} · Egypt time</p>}
       </DashboardHeading>
     )}
-    <ErrorNote message={notice || error} />
+    {/* On an usher's Today page the day card above already says when the connection drops. */}
+    <ErrorNote message={notice || (embedded && toolsFirst ? '' : error)} />
     {!data && !error && <LoadingScreen compact label="Loading operations…" />}
-    {!toolsFirst && summary}
+    {summary}
     {user.role === 'registrar' && <nav className="staff-workspace-nav" aria-label="Registrar workspace">
       <a href="/staff/queues" aria-current={view === 'queues' ? 'page' : undefined}><LayoutList size={18} aria-hidden="true" /><span>Queue</span></a>
       <a href="/staff/handoff" aria-current={view === 'handoff' ? 'page' : undefined}><ClipboardCheck size={18} aria-hidden="true" /><span>Handoffs</span></a>
     </nav>}
-    {!toolsFirst && reschedule}
     {['arrivals', 'admissions'].includes(view) && data && <>
-      <nav className="admissions-navigation" aria-label="Operations tools">
+      {tools.length > 1 && <nav className="admissions-navigation" aria-label="Operations tools">
         {tools.map(([id, label]) => <button key={id} type="button" className={'button ' + (tool === id ? 'primary' : 'secondary')}
           aria-current={tool === id ? 'page' : undefined} onClick={() => setSelectedTool(id)}>{label}</button>)}
-      </nav>
+      </nav>}
       {tool === 'check-in' && <Arrival submit={submit} services={data.services} />}
+      {tool === 'check-in' && walkInUnderScan && <details className="panel stack"><summary>Register walk-in</summary><WalkIn services={data.services} submit={submit} /></details>}
       {tool === 'walk-in' && <WalkIn services={data.services} submit={submit} />}
       {tool === 'handoffs' && <Registrar handoffs={data.handoffs} fileRequests={data.fileRequests} services={data.services} canEdit={data.canEditVisits} submit={submit} />}
       {tool === 'files' && (data.fileRequests?.length
@@ -129,8 +136,6 @@ export default function Operations({ user, view, embedded = false, initialTool =
         : <p className="panel muted">No file requests.</p>)}
       {tool === 'queues' && <Queues queues={data.queues} canConfigure={canConfigure} canCall={false} submit={submit} />}
     </>}
-    {toolsFirst && reschedule}
-    {toolsFirst && summary}
     {view === 'handoff' && data && <>
       {data.canWalkIn && <details className="panel stack"><summary>Register walk-in</summary><WalkIn services={data.services} submit={submit} /></details>}
       <Registrar handoffs={room ? data.handoffs.filter(item => item.room === room) : data.handoffs}
@@ -140,6 +145,7 @@ export default function Operations({ user, view, embedded = false, initialTool =
     {view === 'queues' && data && (user.role === 'admin'
       ? <Queues queues={service ? data.queues.filter(item => item.key === service) : data.queues} canConfigure canCall={false} submit={submit} />
       : <ServeQueue queues={data.queues} services={data.services} submit={submit} live={!error} />)}
+    {reschedule}
     {!embedded && exportScopeNames[user.role] && (
       <details className="panel stack">
         <summary>Excel report</summary>

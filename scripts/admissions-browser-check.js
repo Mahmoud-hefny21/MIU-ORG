@@ -94,27 +94,36 @@ try {
   await leader.keyboard.press('Escape');
   assert.equal(await teamNavigation.getByRole('button', { name: 'Menu', exact: true }).evaluate(node => node === document.activeElement), true);
   await teamNavigation.getByRole('button', { name: 'Updates', exact: true }).click();
-  await teamNavigation.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await teamNavigation.getByRole('button', { name: 'Today', exact: true }).click();
   const outsideTask = leader.getByRole('combobox', { name: 'Assign Fixture outside', exact: true });
   const insideTask = leader.getByRole('combobox', { name: 'Assign Fixture inside', exact: true });
   await outsideTask.selectOption(outside.id);
   await insideTask.selectOption(inside.id);
+  await leader.evaluate(() => window.scrollTo(0, 0));
+  assert.ok(await leader.getByRole('button', { name: 'Publish', exact: true }).evaluate(button => {
+    const box = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }), 'Publish should stay reachable above the bottom navigation after assigning.');
   const outsideAssignment = page => page.getByRole('article', { name: 'Outside desk', exact: true })
     .getByText('Fixture outside', { exact: true });
   await leader.getByRole('button', { name: 'Remove Fixture outside', exact: true }).click();
   await outsideTask.selectOption(outside.id);
-  await leader.getByRole('button', { name: 'Setup', exact: true }).click();
-  await leader.getByRole('button', { name: 'Daily tasks', exact: true }).click();
+  // Setup is its own page in Menu now; an unsaved distribution must survive the trip there and back.
+  await teamNavigation.getByRole('button', { name: 'Menu', exact: true }).click();
+  await leader.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Tasks & batches', exact: true }).click();
+  await teamNavigation.getByRole('button', { name: 'Today', exact: true }).click();
   await outsideAssignment(leader).waitFor();
   await leader.getByRole('button', { name: 'Save draft', exact: true }).click();
   await leader.getByText('Draft saved.', { exact: true }).waitFor();
   await leader.getByRole('button', { name: 'Publish', exact: true }).click();
-  await leader.getByText('Published. Attendance and tools are updated.', { exact: true }).waitFor();
+  // Once published, the leader's Today folds the board to one line.
+  await leader.getByRole('button', { name: 'Edit tasks', exact: true }).waitFor();
   const work = await call('leader', '/admissions/scheduling');
   assert.deepEqual(new Map(work.schedules[0].published.map(item => [item.memberId, item.taskId])),
     new Map([[member.outside.id, outside.id], [member.inside.id, inside.id]]));
   await leader.reload();
-  await teamNavigation.getByRole('button', { name: 'Tasks', exact: true }).click();
+  await teamNavigation.getByRole('button', { name: 'Today', exact: true }).click();
+  await leader.getByRole('button', { name: 'Edit tasks', exact: true }).click();
   await outsideAssignment(leader).waitFor();
   await noOverflow(leader);
   await leader.evaluate(() => window.scrollTo(0, 0));
@@ -122,6 +131,7 @@ try {
 
   const desktopLeader = await pageFor('leader');
   await desktopLeader.goto(fixture.url + '/admissions');
+  await desktopLeader.getByRole('button', { name: 'Edit tasks', exact: true }).click();
   const outsideCard = desktopLeader.getByRole('article', { name: 'Outside desk', exact: true });
   const insideCard = desktopLeader.getByRole('article', { name: 'Room 007', exact: true });
   async function moveMember(sourceCard, targetCard) {
@@ -147,15 +157,15 @@ try {
   const [reservation] = await call('applicant', '/tickets');
   const room = await pageFor('inside', true);
   await room.goto(fixture.url + '/admissions');
-  await room.getByRole('heading', { name: 'Junior Usher Dashboard', exact: true }).waitFor();
-  await room.getByRole('button', { name: 'Open Room 007', exact: true }).waitFor();
-  assert.equal(await room.getByRole('button', { name: 'Check in a visitor', exact: true }).count(), 0);
+  await room.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+  // A room usher's Today opens straight on the room's handoffs, with no scanner.
+  await room.getByRole('heading', { name: /handoffs$/ }).waitFor();
+  assert.equal(await room.getByLabel('Ticket number or QR code').count(), 0);
   if (process.env.ADMISSIONS_SCREENSHOTS_DIR) {
     await room.screenshot({ path: fileURLToPath(new URL('usher-home-mobile.png', captures)), fullPage: true });
   }
   const outsidePage = await pageFor('outside', true);
   await outsidePage.goto(fixture.url + '/admissions');
-  await outsidePage.getByRole('button', { name: 'Check in a visitor', exact: true }).click();
   await outsidePage.getByRole('heading', { name: 'Verify a ticket', exact: true }).waitFor();
   const lookup = outsidePage.getByLabel('Ticket number or QR code');
   assert.ok((await lookup.boundingBox()).y < 600, 'The check-in field should appear near the top of the mobile screen.');
@@ -172,10 +182,10 @@ try {
   assert.equal((await call('applicant', '/tickets'))[0].status, 'booked');
   await outsidePage.getByRole('button', { name: 'Confirm check-in · ' + reservation.label, exact: true }).click();
   await outsidePage.getByRole('status').filter({ hasText: 'Checked in' }).waitFor();
-  await outsidePage.getByRole('button', { name: 'Walk-in', exact: true }).click();
+  await outsidePage.getByText('Register walk-in', { exact: true }).click();
   await outsidePage.getByRole('heading', { name: 'Walk-in', exact: true }).waitFor();
 
-  await room.getByRole('button', { name: 'Open Room 007', exact: true }).click();
+  await room.reload();
   const handoff = room.locator('.registrar-handoff').filter({ hasText: reservation.label });
   await handoff.getByText('Fixture applicant', { exact: true }).waitFor();
   await room.getByRole('button', { name: 'Start preparation', exact: true }).click();

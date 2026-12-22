@@ -17,11 +17,10 @@ const shortRole = {
 
 
 // Daily distribution as a fast 2-panel control board: 1-click assign dropdown, tap-to-place, or drag-and-drop.
-export default function TaskBuilder({ scope, day, members, tasks, schedule, expected, submit, busy, setup, canPublish, onShowAttendance }) {
+export default function TaskBuilder({ scope, day, members, tasks, schedule, lastPublished, expected, submit, busy, setup, canPublish, onShowAttendance }) {
   const [edit, setEdit] = useState(null);
   const [saved, setSaved] = useState(null);
   const [search, setSearch] = useState('');
-  const [rosterFilter, setRosterFilter] = useState('all');
   const [picked, setPicked] = useState('');
   const [previousDay, setPreviousDay] = useState('');
   const [error, setError] = useState('');
@@ -43,15 +42,20 @@ export default function TaskBuilder({ scope, day, members, tasks, schedule, expe
   const unassignedMembers = members.filter(member => !assigned.has(member.id));
   const expectedUnassigned = unassignedMembers.filter(member => expectedIds.has(member.id)).length;
 
+  // With a batch on this day, only its members are listed; anyone else on the team is found by search.
   const query = search.trim().toLowerCase();
+  const batchOnly = expected.length > 0 && !query;
   const available = unassignedMembers
     .filter(member => {
-      if (rosterFilter === 'expected' && !expectedIds.has(member.id)) return false;
+      if (batchOnly) return expectedIds.has(member.id);
       if (!query) return true;
       const roleText = shortRole[member.role] ?? member.role ?? '';
       return member.name.toLowerCase().includes(query) || roleText.toLowerCase().includes(query);
     })
     .sort((first, second) => Number(expectedIds.has(second.id)) - Number(expectedIds.has(first.id)) || first.name.localeCompare(second.name));
+
+  const shown = query || batchOnly ? available : available.slice(0, 8);
+  const others = unassignedMembers.length - shown.length;
 
   // Organize role cards: tool-enabled operational roles first, then general roles.
   const orderedTasks = [...tasks].sort((a, b) => (b.tools?.length ?? 0) - (a.tools?.length ?? 0) || a.name.localeCompare(b.name));
@@ -115,10 +119,14 @@ export default function TaskBuilder({ scope, day, members, tasks, schedule, expe
     </div>;
   }
 
+  const copiedNote = canPublish ? 'Copied. Review, then publish.' : 'Copied. Save the draft now, then publish on the work date.';
+  const stillValid = items => (items ?? []).filter(item => memberNames.has(item.memberId) && taskIds.has(item.taskId));
+  const repeatable = stillValid(lastPublished?.published);
+
   function copyPrevious() {
     const source = past.data?.schedules.find(item => item.teamId === scope.teamId && item.seasonId === scope.seasonId);
     if (!source?.published) { setError('Nothing was published on that date.'); return; }
-    change(source.published.filter(item => memberNames.has(item.memberId) && taskIds.has(item.taskId)), 'Copied. Review, then publish.');
+    change(stillValid(source.published), copiedNote);
   }
 
   async function copyWhatsApp() {
@@ -178,38 +186,36 @@ export default function TaskBuilder({ scope, day, members, tasks, schedule, expe
         {tasks.length === 0 ? (
           !setup && <p className="muted admissions-empty-inline">Ask a Team Leader or Assistant to add tasks for this team.</p>
         ) : <>
+          {assignments.length === 0 && repeatable.length > 0 && (
+            <button type="button" className="button primary" disabled={locked}
+              onClick={() => change(repeatable, copiedNote)}>
+              <Copy size={15} aria-hidden="true" /> Same tasks as {date(lastPublished.day)}
+            </button>
+          )}
           {picked && (
             <p className="admissions-board-hint is-picking">
               <Sparkles size={14} aria-hidden="true" /> Tap any task card to place <strong>{memberNames.get(picked)}</strong>, or tap them again to cancel.
             </p>
           )}
-          <div className="admissions-board-layout">
-            <aside className={'panel admissions-task-card is-available admissions-roster-col' + (picked ? ' is-target' : '')} aria-label="Available" {...dropZone('')}>
+          <div className={'admissions-board-layout' + (unassignedMembers.length ? '' : ' is-complete')}>
+            {(unassignedMembers.length > 0 || !members.length) && <aside className={'panel admissions-task-card is-available admissions-roster-col' + (picked ? ' is-target' : '')} aria-label="Available" {...dropZone('')}>
               <div className="admissions-card-head">
                 <h3><Users size={16} aria-hidden="true" /> Available</h3>
-                <span className="pill">{unassignedMembers.length}</span>
+                <span className="pill">{batchOnly ? available.length : unassignedMembers.length}</span>
               </div>
-              <input type="search" aria-label="Search members" placeholder="Search name or role…" value={search}
-                onClick={event => event.stopPropagation()} onChange={event => setSearch(event.target.value)} />
-              {expected.length > 0 && (
-                <div className="admissions-mini-filter" role="group" aria-label="Filter available members">
-                  <button type="button" aria-pressed={rosterFilter === 'all'} onClick={event => { event.stopPropagation(); setRosterFilter('all'); }}>
-                    All ({unassignedMembers.length})
-                  </button>
-                  <button type="button" aria-pressed={rosterFilter === 'expected'} onClick={event => { event.stopPropagation(); setRosterFilter('expected'); }}>
-                    Expected ({expectedUnassigned})
-                  </button>
-                </div>
-              )}
+              {unassignedMembers.length > 0 && <input type="search" aria-label="Search members"
+                placeholder={expected.length ? 'Add someone from the team…' : 'Search name or role…'} value={search}
+                onClick={event => event.stopPropagation()} onChange={event => setSearch(event.target.value)} />}
               <div className="admissions-roster-list">
-                {available.map(member => memberChip(member, ''))}
+                {shown.map(member => memberChip(member, ''))}
                 {available.length === 0 && (
                   <p className="muted admissions-empty-slot">
-                    {members.length ? (query || rosterFilter === 'expected' ? 'No matching members.' : 'Everyone is assigned.') : 'No team members yet.'}
+                    {members.length ? (query ? 'No matching members.' : batchOnly ? 'Everyone in the batch is assigned.' : 'Everyone is assigned.') : 'No team members yet.'}
                   </p>
                 )}
+                {!query && others > 0 && <p className="muted admissions-empty-slot">{others} more on the team. Search to add one.</p>}
               </div>
-            </aside>
+            </aside>}
 
             <div className="admissions-role-cards">
               {orderedTasks.map(task => {
@@ -223,13 +229,15 @@ export default function TaskBuilder({ scope, day, members, tasks, schedule, expe
                   <div className="admissions-card-head">
                     <div className="admissions-role-head-copy">
                       <h3>{task.name}</h3>
-                      {tools.map(tool => <span key={tool} className="admissions-tool-badge"><Shield size={11} aria-hidden="true" /> {toolLabel(tool)}</span>)}
+                      {tools.length > 0 && <span className="admissions-pills">
+                        {tools.map(tool => <span key={tool} className="admissions-tool-badge"><Shield size={11} aria-hidden="true" /> {toolLabel(tool)}</span>)}
+                      </span>}
                     </div>
                     <span className="pill">{group.length}</span>
                   </div>
                   <div className="admissions-role-members">
                     {group.map(member => memberChip(member, task.id))}
-                    {group.length === 0 && <p className="muted admissions-empty-slot">Drop or assign members here</p>}
+                    {group.length === 0 && <p className="muted admissions-empty-slot">No one yet</p>}
                   </div>
                 </article>;
               })}

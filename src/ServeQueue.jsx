@@ -57,27 +57,28 @@ function StudentDetails({ entry, serviceName }) {
     [ChevronRight, 'Notes', entry.note],
   ];
   return <dl className="serve-student-details">
-    {rows.map(([Icon, label, value], index) => <div key={index} className={index === 0 ? 'is-name' : undefined}>
+    {rows.filter(([, , value]) => value).map(([Icon, label, value], index) => <div key={index} className={index === 0 ? 'is-name' : undefined}>
       <Icon size={15} aria-hidden="true" />
-      {label && <dt>{label}:</dt>}<dd>{value || '—'}</dd>
+      {label && <dt>{label}:</dt>}<dd>{value}</dd>
     </div>)}
   </dl>;
 }
 
-// Page 1 — pick the room and service, then start serving.
+// Page 1 — pick the room and service, then start serving. The last choice on this device is picked already.
+const lastServiceKey = 'miu-serve-last';
 function SelectService({ queues, submit }) {
   const rooms = [...new Set(queues.flatMap(queue => queue.rooms ?? []))];
-  const [room, setRoom] = useState(rooms.length === 1 ? rooms[0] : '');
+  const last = (() => { try { return JSON.parse(localStorage.getItem(lastServiceKey)) ?? {}; } catch { return {}; } })();
+  const [room, setRoom] = useState(rooms.length === 1 ? rooms[0] : rooms.includes(last.room) ? last.room : '');
   const forRoom = queues.filter(queue => !room || (queue.rooms ?? []).includes(room));
   // One option per service; use that room's own numbers when the server sent them.
   const options = [...new Map(forRoom.map(queue => [queue.key, forRoom.find(item => item.key === queue.key && item.room === room) ?? queue])).values()];
-  const [key, setKey] = useState(options.length === 1 ? options[0].key : '');
+  const [key, setKey] = useState(options.length === 1 ? options[0].key : options.some(queue => queue.key === last.key) ? last.key : '');
   const [busy, setBusy] = useState(false);
   const chosen = options.find(queue => queue.key === key) ?? (options.length === 1 ? options[0] : null);
   return <section className="serve-select stack">
     <div className="panel stack">
       <h2 className="serve-title">Select service</h2>
-      <p className="muted">Choose your room and service to start serving the queue.</p>
       {rooms.length > 0 && <label>Room<select value={room} onChange={event => { setRoom(event.target.value); setKey(''); }}>
         {rooms.length > 1 && <option value="">Choose a room</option>}
         {rooms.map(item => <option key={item}>{item}</option>)}
@@ -102,6 +103,7 @@ function SelectService({ queues, submit }) {
     </div>}
     <button type="button" className="button primary serve-start" disabled={!chosen || busy || (rooms.length > 0 && !room)} onClick={async () => {
       setBusy(true);
+      try { localStorage.setItem(lastServiceKey, JSON.stringify({ room, key: chosen.key })); } catch { /* private mode: just don't remember */ }
       await submit('/operations/queues/' + chosen.key + '/duty', 'POST', { active: true, ...(room && { room }) });
       setBusy(false);
     }}><Play size={18} aria-hidden="true" /> {busy ? 'Starting…' : 'Start serving'}</button>
@@ -182,7 +184,7 @@ function WaitingPopup({ queue, current, onClose, run, now }) {
 
 function OverviewPopup({ queue, onClose, now }) {
   return <Popup title="Queue overview" icon={Users} onClose={onClose}>
-    <p className="muted">{queue.name}{queue.room && ' · ' + queue.room}</p>
+    <p className="muted">{queue.name}{queue.room && ' · ' + queue.room}{queue.staffWorking ? ' · estimated wait ~' + queue.estimatedMinutes + ' min' : ''}</p>
     <ul className="stack admissions-plain-list">
       {queue.team.map(member => <li className="admissions-published-item" key={member.id}>
         <strong>{member.name}{member.you && ' (you)'}</strong>
@@ -218,34 +220,34 @@ function Serve({ queue, services, submit, live }) {
     <button type="button" className={'button ' + kind + ' serve-action'} disabled={Boolean(busy) || disabled}
       onClick={() => run(action, body)}><Icon size={18} aria-hidden="true" /> {busy === action ? 'Working…' : label}</button>;
   const started = Boolean(current?.startedAt);
-  const status = queue.paused ? 'On break' : !current ? 'Ready' : started ? 'In service' : 'Called';
+  const transfer = <button type="button" className="button secondary serve-action" disabled={Boolean(busy)} onClick={() => setPopup('transfer')}>
+    <ArrowLeftRight size={18} aria-hidden="true" /> Transfer
+  </button>;
+  const noShow = <button type="button" className={'button secondary serve-action serve-danger' + (confirmNoShow ? ' is-confirming' : '')} disabled={Boolean(busy)}
+    onClick={() => (confirmNoShow ? run('noshow') : setConfirmNoShow(true))}>
+    <X size={18} aria-hidden="true" /> {confirmNoShow ? 'Confirm no show' : 'No show'}
+  </button>;
 
   return <section className="serve-page stack">
     <header className="panel serve-header">
       <div className="serve-header-info">
         <span className="serve-chip"><Building2 size={15} aria-hidden="true" /> {queue.room ?? 'All rooms'}</span>
         <span className="serve-chip"><ListOrdered size={15} aria-hidden="true" /> {queue.name}</span>
-        <span className={live ? 'pill live-pill' : 'pill is-warn'}>{live ? 'Live' : 'Reconnecting…'}</span>
-        <span className={queue.paused ? 'pill is-warn' : 'pill'}>{status}</span>
+        {!live && <span className="pill is-warn">Reconnecting…</span>}
+        {queue.paused && <span className="pill is-warn">On break</span>}
+        <span className="muted">{queue.servedByYou ?? 0} served today</span>
       </div>
-      <div className="serve-header-actions">
-        <button type="button" className="button secondary" disabled={Boolean(busy) || Boolean(current && !queue.paused)} aria-describedby={current && !queue.paused ? 'serve-lock-note' : undefined} onClick={async () => {
+      {/* A break or a switch is only possible between students, so the buttons show only then. */}
+      {(!current || queue.paused) && <div className="serve-header-actions">
+        <button type="button" className="button secondary" disabled={Boolean(busy)} onClick={async () => {
           setBusy('break'); await submit(base + '/break', 'POST', { paused: !queue.paused }); setBusy('');
         }}>{queue.paused ? <><Play size={16} aria-hidden="true" /> Resume work</> : <><Coffee size={16} aria-hidden="true" /> Take break</>}</button>
-        <button type="button" className="button secondary" disabled={Boolean(busy) || Boolean(current)} aria-describedby={current && !queue.paused ? 'serve-lock-note' : undefined}
+        {!current && <button type="button" className="button secondary" disabled={Boolean(busy)}
           onClick={async () => { setBusy('switch'); await submit(base + '/duty', 'POST', { active: false }); setBusy(''); }}>
           <ArrowLeftRight size={16} aria-hidden="true" /> Switch service
-        </button>
-        {current && !queue.paused && <p id="serve-lock-note" className="muted serve-lock-note">Finish your current student to take a break or switch service.</p>}
-      </div>
+        </button>}
+      </div>}
     </header>
-
-    <dl className="serve-summary" aria-label="Queue summary">
-      <div><dt>Waiting</dt><dd>{waiting}</dd></div>
-      <div><dt>Serving now</dt><dd>{queue.nowServing ? queue.nowServing.split(', ').length : 0}</dd></div>
-      <div><dt>You served today</dt><dd>{queue.servedByYou ?? 0}</dd></div>
-      <div><dt>Est. wait</dt><dd>{queue.staffWorking ? '~' + queue.estimatedMinutes + ' min' : 'Waiting for staff'}</dd></div>
-    </dl>
 
     <div className="serve-main">
       <article className="panel serve-current" aria-label="Current student">
@@ -275,19 +277,20 @@ function Serve({ queue, services, submit, live }) {
         {current && !started && button('start', 'Start service', Play, { kind: 'primary serve-primary' })}
         {current && started && button('next', canCall ? 'Complete & call next' : 'Complete', CheckCheck,
           { kind: 'primary serve-primary', body: { currentId: current.id } })}
-        {current && <div className="serve-control-grid">
-          {!started && button('complete', 'Complete', Check)}
-          {started && canCall && button('complete', 'Complete', Check)}
-          {button('hold', 'Hold', Pause)}
-          {button('recall', 'Recall', RotateCcw)}
-          <button type="button" className="button secondary serve-action" disabled={Boolean(busy)} onClick={() => setPopup('transfer')}>
-            <ArrowLeftRight size={18} aria-hidden="true" /> Transfer
-          </button>
-          <button type="button" className={'button secondary serve-action serve-danger' + (confirmNoShow ? ' is-confirming' : '')} disabled={Boolean(busy)}
-            onClick={() => (confirmNoShow ? run('noshow') : setConfirmNoShow(true))}>
-            <X size={18} aria-hidden="true" /> {confirmNoShow ? 'Confirm no show' : 'No show'}
-          </button>
-        </div>}
+        {current && <>
+          <div className="serve-control-grid">
+            {started ? transfer : button('recall', 'Recall', RotateCcw)}
+            {started ? button('hold', 'Hold', Pause) : noShow}
+          </div>
+          <details key={current.id}>
+            <summary>More actions</summary>
+            <div className="serve-control-grid">
+              {(!started || canCall) && button('complete', started ? 'Complete only' : 'Complete', Check)}
+              {started ? button('recall', 'Recall', RotateCcw) : button('hold', 'Hold', Pause)}
+              {started ? noShow : transfer}
+            </div>
+          </details>
+        </>}
         <div className="serve-control-links">
           <button type="button" className="button secondary" onClick={() => setPopup('waiting')}>
             <ListOrdered size={16} aria-hidden="true" /> View waiting list ({waiting})

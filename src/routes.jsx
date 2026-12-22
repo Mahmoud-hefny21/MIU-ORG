@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect } from 'react';
-import { Booking, CustomerHome, customerServicesLink, customerServicesPath, Services, Tickets } from './Customer.jsx';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { Booking, CustomerHome, customerServicesLink, customerServicesPath, Services, servicesOpen, Tickets } from './Customer.jsx';
 import Operations from './Operations.jsx';
 import Admin from './Admin.jsx';
 import Advising from './Advising.jsx';
@@ -28,7 +29,7 @@ export function readRoute(path) {
   const [area, detail, action] = segments;
   if (!area) return { area: 'welcome' };
   if (['home', 'help', 'profile', 'admissions'].includes(area) && segments.length === 1) return { area };
-  if (area === 'sign-in' && segments.length <= 2 && (!detail || ['applicant', 'student', 'staff'].includes(detail))) {
+  if (area === 'sign-in' && segments.length <= 2 && (!detail || ['applicant', 'student', 'staff', 'portal'].includes(detail))) {
     return { area, detail };
   }
   if (area === 'services' && (segments.length <= 2 || (segments.length === 3 && detail && action === 'book'))) {
@@ -65,6 +66,23 @@ function ServicePage({ id, showBooking, workspaceRole }) {
   </div>;
 }
 
+// Opened by the admission portal: signs the applicant in and shows their test ticket or visit booking.
+function PortalSignIn() {
+  const [error, setError] = useState('');
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const token = window.location.hash.slice(1);
+    window.history.replaceState(null, '', window.location.pathname);
+    api('/session/portal', 'POST', { token })
+      .then(({ path }) => window.location.replace(path))
+      .catch(failure => setError(failure.message));
+  }, []);
+  if (!error) return <LoadingScreen label="Loading your page…" />;
+  return <ErrorScreen title="Could not sign you in" message={error} secondaryLabel="Go home" secondaryHref="/" />;
+}
+
 function signedIn(user) {
   window.location.replace(homeFor(user.role));
 }
@@ -72,6 +90,8 @@ function signedIn(user) {
 export function Page({ route, user, config, theme }) {
   const { area, detail } = route;
   if (area === 'help') return <Help home={user ? homeFor(user.role) : '/'} />;
+  // Before the signed-in checks: the link must replace whoever used this browser last.
+  if (area === 'sign-in' && detail === 'portal') return <PortalSignIn />;
   if (!user) {
     if (['welcome', 'sign-in'].includes(area)) return <SignIn config={config} theme={theme} onLogin={signedIn} />;
     return <Redirect to={area === 'staff' ? '/sign-in/staff' : '/sign-in'} />;
@@ -96,11 +116,11 @@ export function Page({ route, user, config, theme }) {
   if (staff && area === 'staff' && staff.includes(detail)) {
     return user.role === 'admin' ? <Admin user={user} view={detail} /> : <Operations user={user} view={detail} />;
   }
-  if (customerAccess && area === 'home') return <CustomerHome campusImage={config?.campusImage} role={user.role} />;
+  if (customerAccess && area === 'home') return <CustomerHome campusImage={config?.campusImage} role={user.role} decision={user.decision} />;
   if (customerAccess && area === 'profile') return <Profile user={user} campusImage={config?.campusImage} />;
-  if (customerAccess && area === 'services') {
+  if (customerAccess && area === 'services' && servicesOpen(user)) {
     return detail ? <ServicePage id={detail} showBooking={route.showBooking} /> : <Services user={user} />;
   }
-  if (customerAccess && area === 'tickets') return <Tickets focused={detail} />;
+  if (customerAccess && area === 'tickets') return <Tickets focused={detail} canBook={servicesOpen(user)} />;
   return <Redirect to={home} />;
 }

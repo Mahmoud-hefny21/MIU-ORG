@@ -209,5 +209,7 @@
     .scanned-ticket-meta { grid-template-columns: 1fr; }
     .code-lookup-row { grid-template-columns: 1fr; }
     .code-lookup-btn { width: 100%; }
+    /* Stays above the fixed bottom navigation while the ticket details scroll. */
+    .usher-confirm { width: 100%; position: sticky; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 5; }
   }
 }
